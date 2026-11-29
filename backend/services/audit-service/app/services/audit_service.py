@@ -1,3 +1,5 @@
+from sqlalchemy.exc import IntegrityError
+
 from app.models.entities import AuditLog
 from app.repositories.audit_repo import AuditRepository
 from app.schemas.audit import AuditLogCreate
@@ -14,6 +16,10 @@ class AuditService:
         return await self.repo.list_recent(limit=limit)
 
     async def log(self, payload: AuditLogCreate) -> AuditLog:
+        if payload.source_event_id:
+            existing = await self.repo.get_by_source_event_id(payload.source_event_id)
+            if existing:
+                return existing
         audit_log = AuditLog(
             entity_type=payload.entity_type,
             entity_id=payload.entity_id,
@@ -22,5 +28,14 @@ class AuditService:
             before_state=payload.before_state,
             after_state=payload.after_state,
             note=payload.note,
+            source_event_id=payload.source_event_id,
         )
-        return await self.repo.add(audit_log)
+        try:
+            return await self.repo.add(audit_log)
+        except IntegrityError:
+            await self.repo.session.rollback()
+            if payload.source_event_id:
+                existing = await self.repo.get_by_source_event_id(payload.source_event_id)
+                if existing:
+                    return existing
+            raise

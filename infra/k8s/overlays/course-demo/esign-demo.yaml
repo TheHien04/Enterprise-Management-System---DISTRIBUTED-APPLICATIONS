@@ -1,0 +1,13 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: esign-service
+  namespace: udpt
+spec:
+  template:
+    spec:
+      containers:
+        - name: esign-service
+          env:
+            - name: DEMO_MODE
+              value: "true"

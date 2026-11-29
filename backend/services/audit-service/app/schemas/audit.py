@@ -12,6 +12,7 @@ class AuditLogCreate(BaseModel):
     before_state: dict | None = None
     after_state: dict | None = None
     note: str | None = None
+    source_event_id: str | None = None
 
 
 class AuditLogOut(BaseModel):

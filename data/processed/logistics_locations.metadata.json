@@ -1,0 +1,53 @@
+{
+  "dataset": "UN/LOCODE logistics locations",
+  "release": "2025-1",
+  "release_type": "official production release",
+  "source_page": "https://unlocode.unece.org/publications/",
+  "source_download": "https://opensource.unicc.org/un/unece/uncefact/vocab-locode/-/jobs/artifacts/2025-1/download?job=package-release",
+  "source_license": "Unconfirmed; see data/README.md",
+  "source_archive": "data/raw/unlocode_2025-1.zip",
+  "source_sha256": "ad409fc7149b10f98d61190c34d9daf78b78bb8b31464cc66de1a89d09b01b5d",
+  "processed_file": "data/processed/logistics_locations.csv",
+  "processed_sha256": "2dd0dfcb9fc6c4aa44b93c4b8667a0a058f68583a92534029fc9d6483e70f1dd",
+  "record_count": 113911,
+  "country_count": 248,
+  "status_counts": {
+    "AA": 9198,
+    "AC": 649,
+    "AF": 7543,
+    "AI": 7377,
+    "AM": 577,
+    "AQ": 82,
+    "AS": 1163,
+    "RL": 84765,
+    "RN": 2557
+  },
+  "transport_functions_included": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "6",
+    "8"
+  ],
+  "included_statuses": [
+    "AA",
+    "AC",
+    "AF",
+    "AI",
+    "AM",
+    "AQ",
+    "AS",
+    "RL",
+    "RN"
+  ],
+  "excluded_statuses": [
+    "",
+    "QQ",
+    "RQ",
+    "UR",
+    "XX"
+  ],
+  "coordinate_transform": "UNECE ddmmN dddmmE to signed decimal degrees; invalid coordinates left blank",
+  "attribution": "UN/LOCODE \u00a9 UNECE / UN/CEFACT, release 2025-1; adapted for coursework; no endorsement implied"
+}

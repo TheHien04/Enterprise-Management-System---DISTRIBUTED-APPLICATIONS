@@ -1,0 +1,127 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: billing-service
+  namespace: udpt
+  labels:
+    app: billing-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: billing-service
+  template:
+    metadata:
+      labels:
+        app: billing-service
+    spec:
+      initContainers:
+        - name: wait-for-database
+          image: postgres:16-alpine
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              until PGPASSWORD="$DATABASE_PASSWORD" psql -h postgres -U "$DATABASE_USER" -d billing_db -tAc 'SELECT 1' >/dev/null 2>&1; do
+                sleep 2
+              done
+          env:
+            - name: DATABASE_USER
+              value: billing_app
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: BILLING_DB_PASSWORD
+      containers:
+        - name: billing-service
+          image: udpt-billing-service:latest
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - containerPort: 8004
+          env:
+            - name: GATEWAY_ASSERTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: udpt-auth-secret
+                  key: GATEWAY_ASSERTION_KEY_BILLING_SERVICE
+            - name: INTERNAL_AUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: udpt-auth-secret
+                  key: INTERNAL_AUTH_SECRET_BILLING_SERVICE
+            - name: INTERNAL_AUTH_KEY_CONTRACT_SERVICE
+              valueFrom:
+                secretKeyRef:
+                  name: udpt-auth-secret
+                  key: INTERNAL_AUTH_KEY_CONTRACT_SERVICE
+            - name: INTERNAL_AUTH_KEY_PRICING_SERVICE
+              valueFrom:
+                secretKeyRef:
+                  name: udpt-auth-secret
+                  key: INTERNAL_AUTH_KEY_PRICING_SERVICE
+            - name: INTERNAL_AUTH_KEY_WORKFLOW_SERVICE
+              valueFrom:
+                secretKeyRef:
+                  name: udpt-auth-secret
+                  key: INTERNAL_AUTH_KEY_WORKFLOW_SERVICE
+            - name: INTERNAL_AUTH_KEY_ESIGN_SERVICE
+              valueFrom:
+                secretKeyRef:
+                  name: udpt-auth-secret
+                  key: INTERNAL_AUTH_KEY_ESIGN_SERVICE
+            - name: DEMO_MODE
+              value: "false"
+            - name: CONFIG_DIR
+              value: /config
+            - name: DATABASE_USER
+              value: billing_app
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: BILLING_DB_PASSWORD
+            - name: DATABASE_URL
+              value: postgresql+psycopg://$(DATABASE_USER):$(DATABASE_PASSWORD)@postgres:5432/billing_db
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: redis-secret
+                  key: REDIS_PASSWORD
+            - name: REDIS_URL
+              value: redis://:$(REDIS_PASSWORD)@redis:6379/0
+            - name: CONTRACT_SERVICE_URL
+              value: http://contract-service:8001
+            - name: PRICING_SERVICE_URL
+              value: http://pricing-service:8002
+            - name: OPERATION_SERVICE_URL
+              value: http://operation-service:8003
+            - name: WORKFLOW_SERVICE_URL
+              value: http://workflow-service:8005
+            - name: ESIGN_SERVICE_URL
+              value: http://esign-service:8008
+          volumeMounts:
+            - name: app-config
+              mountPath: /config
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8004
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8004
+            initialDelaySeconds: 10
+            periodSeconds: 5
+      volumes:
+        - name: app-config
+          configMap:
+            name: udpt-app-config

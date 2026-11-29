@@ -119,7 +119,6 @@ class ContractExtendRequest(BaseModel):
 
 class AttachmentCreate(BaseModel):
     file_name: str = "contract.pdf"
-    file_url: str = "minio://contracts/placeholder.pdf"
 
 
 class CustomerOverview(BaseModel):

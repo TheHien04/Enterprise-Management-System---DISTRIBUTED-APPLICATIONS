@@ -1,6 +1,7 @@
 FROM python:3.11-slim
 
 WORKDIR /app
+RUN python -m pip install --no-cache-dir --upgrade 'pip>=26.2'
 
 COPY backend/libs/udpt_common /libs/udpt_common
 RUN pip install --no-cache-dir /libs/udpt_common
@@ -11,6 +12,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/gateway/app ./app
 
 ENV PYTHONPATH=/app
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+USER 10001:10001
 EXPOSE 8080
 
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080"]

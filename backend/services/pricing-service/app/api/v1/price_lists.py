@@ -2,6 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
+from udpt_common.deps import RequestUser, get_request_user
 from udpt_common.responses import SuccessResponse
 
 from app.core.deps import get_db
@@ -26,8 +27,12 @@ async def list_price_lists(
 
 
 @router.post("", response_model=SuccessResponse[PriceListOut])
-async def create_price_list(payload: PriceListCreate, session: AsyncSession = Depends(get_db)):
-    data = await _service(session).create_price_list(payload)
+async def create_price_list(
+    payload: PriceListCreate,
+    session: AsyncSession = Depends(get_db),
+    user: RequestUser = Depends(get_request_user),
+):
+    data = await _service(session).create_price_list(payload, actor_id=user.user_id)
     return SuccessResponse(data=data, message="Price list created")
 
 
@@ -42,12 +47,17 @@ async def update_price_list(
     price_list_id: UUID,
     payload: PriceListUpdate,
     session: AsyncSession = Depends(get_db),
+    user: RequestUser = Depends(get_request_user),
 ):
-    data = await _service(session).update_price_list(price_list_id, payload)
+    data = await _service(session).update_price_list(price_list_id, payload, actor_id=user.user_id)
     return SuccessResponse(data=data, message="Price list updated")
 
 
 @router.post("/{price_list_id}/submit", response_model=SuccessResponse[PriceListOut])
-async def submit_price_list(price_list_id: UUID, session: AsyncSession = Depends(get_db)):
-    data = await _service(session).submit_price_list(price_list_id)
+async def submit_price_list(
+    price_list_id: UUID,
+    session: AsyncSession = Depends(get_db),
+    user: RequestUser = Depends(get_request_user),
+):
+    data = await _service(session).submit_price_list(price_list_id, user_id=user.user_id)
     return SuccessResponse(data=data, message="Price list submitted")

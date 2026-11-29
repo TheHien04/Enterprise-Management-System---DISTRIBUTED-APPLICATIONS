@@ -3,7 +3,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.entities import WorkflowActionLog, WorkflowInstance
+from app.models.entities import WorkflowActionLog, WorkflowInstance, WorkflowStatusDelivery
 
 
 class WorkflowRepository:
@@ -12,9 +12,7 @@ class WorkflowRepository:
 
     async def get_by_id_for_update(self, workflow_id: UUID) -> WorkflowInstance | None:
         result = await self.session.scalars(
-            select(WorkflowInstance)
-            .where(WorkflowInstance.id == workflow_id)
-            .with_for_update()
+            select(WorkflowInstance).where(WorkflowInstance.id == workflow_id).with_for_update()
         )
         return result.first()
 
@@ -27,7 +25,9 @@ class WorkflowRepository:
         )
         return result.first()
 
-    async def get_by_document(self, document_type: str, document_id: str) -> WorkflowInstance | None:
+    async def get_by_document(
+        self, document_type: str, document_id: str
+    ) -> WorkflowInstance | None:
         result = await self.session.scalars(
             select(WorkflowInstance)
             .where(
@@ -65,7 +65,48 @@ class WorkflowRepository:
         await self.session.flush()
         return log
 
-    async def list_logs_by_document(self, document_type: str, document_id: str) -> list[WorkflowActionLog]:
+    async def refresh_updated_at_for_response(self, workflow: WorkflowInstance) -> WorkflowInstance:
+        """Load SQL-expression onupdate values before FastAPI serializes the ORM object."""
+        await self.session.flush()
+        await self.session.refresh(workflow, attribute_names=["updated_at"])
+        return workflow
+
+    async def enqueue_status_delivery(self, workflow: WorkflowInstance) -> WorkflowStatusDelivery:
+        delivery = WorkflowStatusDelivery(
+            workflow_id=workflow.id,
+            workflow_version=workflow.version,
+            document_type=workflow.document_type,
+            document_id=workflow.document_id,
+            workflow_status=workflow.status,
+        )
+        self.session.add(delivery)
+        await self.session.flush()
+        return delivery
+
+    async def get_status_delivery_for_update(
+        self, delivery_id: UUID
+    ) -> WorkflowStatusDelivery | None:
+        result = await self.session.scalars(
+            select(WorkflowStatusDelivery)
+            .where(WorkflowStatusDelivery.id == delivery_id)
+            .with_for_update()
+        )
+        return result.first()
+
+    async def list_status_deliveries(
+        self, *, status: str | None = None, limit: int = 100
+    ) -> list[WorkflowStatusDelivery]:
+        query = select(WorkflowStatusDelivery)
+        if status:
+            query = query.where(WorkflowStatusDelivery.status == status)
+        result = await self.session.scalars(
+            query.order_by(WorkflowStatusDelivery.created_at.desc()).limit(limit)
+        )
+        return list(result)
+
+    async def list_logs_by_document(
+        self, document_type: str, document_id: str
+    ) -> list[WorkflowActionLog]:
         workflow = await self.get_by_document(document_type, document_id)
         if not workflow:
             return []

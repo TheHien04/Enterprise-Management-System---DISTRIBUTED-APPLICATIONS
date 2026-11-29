@@ -2,8 +2,10 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
+from udpt_common.demo_mode import require_demo_mode
 from udpt_common.responses import SuccessResponse
 
+from app.core.config import settings
 from app.core.deps import get_db
 from app.repositories.signing_session_repo import SigningSessionRepository
 from app.schemas.signing_session import (
@@ -21,7 +23,11 @@ def _service(session: AsyncSession) -> SigningService:
 
 
 @router.post("/start", response_model=SuccessResponse[SigningSessionOut])
-async def start_signing_session(payload: SigningSessionStartRequest, session: AsyncSession = Depends(get_db)):
+async def start_signing_session(
+    payload: SigningSessionStartRequest, session: AsyncSession = Depends(get_db)
+):
+    if settings.esign_provider == "mock":
+        require_demo_mode(settings.demo_mode, "Mock e-sign session creation")
     data = await _service(session).start(payload)
     return SuccessResponse(data=data, message="Signing session started")
 
@@ -38,6 +44,13 @@ async def complete_signing_session(
     payload: SigningSessionCompleteRequest,
     session: AsyncSession = Depends(get_db),
 ):
+    if settings.esign_provider != "mock":
+        from udpt_common.exceptions import ForbiddenError
+
+        raise ForbiddenError(
+            "The mock completion endpoint is disabled for the configured signing provider"
+        )
+    require_demo_mode(settings.demo_mode, "Mock e-sign completion")
     data = await _service(session).complete(session_id, payload)
     status_label = "completed" if payload.success else "failed"
     return SuccessResponse(data=data, message=f"Signing session {status_label}")

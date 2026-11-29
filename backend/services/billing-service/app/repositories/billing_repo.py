@@ -17,7 +17,9 @@ class BillingSheetRepository:
             selectinload(BillingSheet.adjustments),
         )
 
-    async def list_all(self, contract_code: str | None = None, period: str | None = None) -> list[BillingSheet]:
+    async def list_all(
+        self, contract_code: str | None = None, period: str | None = None
+    ) -> list[BillingSheet]:
         stmt = (
             select(BillingSheet)
             .options(*self._sheet_options())

@@ -1,0 +1,1 @@
+"""External signing-provider adapters."""

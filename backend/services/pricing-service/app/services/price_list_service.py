@@ -5,6 +5,7 @@ import httpx
 from udpt_common.audit_helper import log_audit
 from udpt_common.config_loader import load_json_config
 from udpt_common.exceptions import ConflictError, NotFoundError, ValidationError
+from udpt_common.internal_auth import signed_internal_headers
 
 from app.core.config import settings
 from app.domain.state_registry import get_price_list_state_machine
@@ -31,7 +32,7 @@ class PriceListService:
             raise NotFoundError("Price list not found")
         return price_list
 
-    async def create_price_list(self, payload: PriceListCreate):
+    async def create_price_list(self, payload: PriceListCreate, actor_id: str = "system"):
         if not payload.contract_code.strip():
             raise ValidationError("Price list must be linked to a contract (PRC-01)")
         if payload.effective_to < payload.effective_from:
@@ -40,7 +41,9 @@ class PriceListService:
         for pl in existing:
             if pl.status not in {"EFFECTIVE", "APPROVED"}:
                 continue
-            if _dates_overlap(payload.effective_from, payload.effective_to, pl.effective_from, pl.effective_to):
+            if _dates_overlap(
+                payload.effective_from, payload.effective_to, pl.effective_from, pl.effective_to
+            ):
                 raise ConflictError(
                     f"Overlapping effective dates for same contract (PRC-03), conflicts with {pl.version}"
                 )
@@ -57,10 +60,11 @@ class PriceListService:
         )
         price_list = await self.repo.add(price_list)
         await log_audit(
+            service_name="pricing-service",
             entity_type="PRICE_LIST",
             entity_id=str(price_list.id),
             action="CREATE",
-            actor_id="system",
+            actor_id=actor_id,
             after_state={"contract_code": price_list.contract_code, "version": price_list.version},
             audit_service_url=settings.audit_service_url,
         )
@@ -70,8 +74,14 @@ class PriceListService:
         """PRC-05: lists used for billing must not be mutated — create a new version instead."""
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.get(
-                f"{settings.billing_service_url}/api/v1/billing/billing-sheets",
+                f"{settings.billing_service_url}/api/v1/billing-sheets",
                 params={"contract_code": price_list.contract_code},
+                headers=signed_internal_headers(
+                    "pricing-service",
+                    method="GET",
+                    path="/api/v1/billing-sheets",
+                    query_params={"contract_code": price_list.contract_code},
+                ),
             )
         if response.status_code >= 400:
             raise ValidationError("Unable to verify billing usage for price list (PRC-05)")
@@ -93,12 +103,16 @@ class PriceListService:
                     )
             except ValueError:
                 continue
-            if _dates_overlap(price_list.effective_from, price_list.effective_to, period_start, period_end):
+            if _dates_overlap(
+                price_list.effective_from, price_list.effective_to, period_start, period_end
+            ):
                 raise ValidationError(
                     "Price list already used for billing — create a new version instead (PRC-05)"
                 )
 
-    async def update_price_list(self, price_list_id: UUID, payload: PriceListUpdate):
+    async def update_price_list(
+        self, price_list_id: UUID, payload: PriceListUpdate, actor_id: str = "system"
+    ):
         price_list = await self.repo.get_by_id(price_list_id)
         if not price_list:
             raise NotFoundError("Price list not found")
@@ -108,7 +122,9 @@ class PriceListService:
                 "EFFECTIVE price lists cannot be edited — create a new version (PRC-05)"
             )
         if price_list.status not in self.state_machine.editable_states:
-            raise ValidationError(f"Cannot edit price list in status {price_list.status} (PRC-05/PRC-06)")
+            raise ValidationError(
+                f"Cannot edit price list in status {price_list.status} (PRC-05/PRC-06)"
+            )
         await self._assert_not_used_in_billing(price_list)
         before = price_list.status
         if payload.version is not None:
@@ -129,10 +145,11 @@ class PriceListService:
             self.state_machine.assert_transition(price_list.status, "DRAFT")
             price_list.status = "DRAFT"
         await log_audit(
+            service_name="pricing-service",
             entity_type="PRICE_LIST",
             entity_id=str(price_list.id),
             action="UPDATE",
-            actor_id="system",
+            actor_id=actor_id,
             before_state=before,
             after_state=price_list.status,
             audit_service_url=settings.audit_service_url,
@@ -145,7 +162,12 @@ class PriceListService:
         for pl in existing:
             if pl.id == price_list.id or pl.status != "EFFECTIVE":
                 continue
-            if _dates_overlap(price_list.effective_from, price_list.effective_to, pl.effective_from, pl.effective_to):
+            if _dates_overlap(
+                price_list.effective_from,
+                price_list.effective_to,
+                pl.effective_from,
+                pl.effective_to,
+            ):
                 self.state_machine.assert_transition(pl.status, "SUPERSEDED")
                 pl.status = "SUPERSEDED"
 
@@ -156,20 +178,30 @@ class PriceListService:
         before = price_list.status
         self.state_machine.assert_transition(price_list.status, "SUBMITTED")
         price_list.status = "SUBMITTED"
+        workflow_payload = {
+            "document_type": "PRICE_LIST",
+            "document_id": str(price_list.id),
+            "submitted_by": user_id,
+        }
         async with httpx.AsyncClient(timeout=20.0) as client:
             response = await client.post(
                 f"{settings.workflow_service_url}/api/v1/workflows/start",
-                json={
-                    "document_type": "PRICE_LIST",
-                    "document_id": str(price_list.id),
-                    "submitted_by": user_id,
+                json=workflow_payload,
+                headers={
+                    "X-User-Id": user_id,
+                    **signed_internal_headers(
+                        "pricing-service",
+                        method="POST",
+                        path="/api/v1/workflows/start",
+                        json_body=workflow_payload,
+                    ),
                 },
-                headers={"X-User-Id": user_id},
             )
         if response.status_code >= 400:
             body = response.json()
             raise ValidationError(body.get("error", {}).get("message", "Workflow start failed"))
         await log_audit(
+            service_name="pricing-service",
             entity_type="PRICE_LIST",
             entity_id=str(price_list.id),
             action="SUBMIT",
@@ -192,19 +224,24 @@ class PriceListService:
             raise NotFoundError("Price list not found")
         before = price_list.status
         if payload.workflow_status == "APPROVED":
+            if price_list.status in {"EFFECTIVE", "SUPERSEDED", "EXPIRED"}:
+                return price_list
             self.state_machine.assert_transition(price_list.status, "APPROVED")
             price_list.status = "APPROVED"
             self.state_machine.assert_transition(price_list.status, "EFFECTIVE")
             price_list.status = "EFFECTIVE"
             await self._supersede_overlapping(price_list)
         elif payload.workflow_status == "REJECTED":
+            if price_list.status == "REJECTED":
+                return price_list
             self.state_machine.assert_transition(price_list.status, "REJECTED")
             price_list.status = "REJECTED"
         await log_audit(
+            service_name="pricing-service",
             entity_type="PRICE_LIST",
             entity_id=str(price_list.id),
             action="WORKFLOW_STATUS",
-            actor_id="system",
+            actor_id="workflow-service",
             before_state=before,
             after_state=price_list.status,
             note=payload.workflow_status,

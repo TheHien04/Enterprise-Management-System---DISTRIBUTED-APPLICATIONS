@@ -1,0 +1,74 @@
+[
+  {
+    "id": "SC-01",
+    "rule": "CTR-02",
+    "action": "Submit contract without attachment",
+    "expected": "HTTP 422"
+  },
+  {
+    "id": "SC-02",
+    "rule": "PRC-03",
+    "action": "Create overlapping price list",
+    "expected": "HTTP 409"
+  },
+  {
+    "id": "SC-03",
+    "rule": "PAY-01",
+    "action": "Create billing for expired contract",
+    "expected": "HTTP 422"
+  },
+  {
+    "id": "SC-04",
+    "rule": "PAY-03",
+    "action": "Update price list after billing issued",
+    "expected": "snapshot_unit_price unchanged"
+  },
+  {
+    "id": "SC-05",
+    "rule": "Race condition",
+    "action": "Concurrent approve same step",
+    "expected": "1 success, 1 HTTP 409"
+  },
+  {
+    "id": "SC-06",
+    "rule": "PAY-07",
+    "action": "E-sign callback FAILED",
+    "expected": "signing_status=FAILED, retry allowed"
+  },
+  {
+    "id": "SC-07",
+    "rule": "APR-07",
+    "action": "Submit a contract while the notification service is unavailable, then restore it",
+    "expected": "Business submit succeeds during outage; the Kafka event creates its notification after recovery"
+  },
+  {
+    "id": "SC-08",
+    "rule": "APR-01",
+    "action": "Wrong assignee approves",
+    "expected": "HTTP 403"
+  },
+  {
+    "id": "SC-09",
+    "rule": "Double submit",
+    "action": "Submit twice with same idempotency key",
+    "expected": "1 workflow instance"
+  },
+  {
+    "id": "SC-10",
+    "rule": "APP-02",
+    "action": "Bill Sep/2026 with appendix effective Oct/2026",
+    "expected": "Uses old price 120000 for warehouse"
+  },
+  {
+    "id": "SC-11",
+    "rule": "RBAC-01",
+    "action": "Check role-specific reads, writes, private-feed ownership, and internal route boundaries",
+    "expected": "Allowed reads succeed; unauthorized writes and cross-user reads return HTTP 403"
+  },
+  {
+    "id": "SC-12",
+    "rule": "DATA-LOC-01",
+    "action": "Search UN/LOCODE locations, reject unapproved codes and validate transport routes",
+    "expected": "Approved references are searchable; incomplete or unapproved transport locations return HTTP 422"
+  }
+]

@@ -1,7 +1,8 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Header, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
+from udpt_common.internal_auth import verify_internal_service
 from udpt_common.responses import SuccessResponse
 
 from app.core.deps import get_db
@@ -18,10 +19,25 @@ router = APIRouter(prefix="/internal", tags=["Internal"], include_in_schema=Fals
 
 @router.get("/appendices", response_model=SuccessResponse[list[AppendixOut]])
 async def list_effective_appendices(
+    request: Request,
     contract_code: str = Query(...),
     as_of: date = Query(...),
     session: AsyncSession = Depends(get_db),
+    x_internal_service: str | None = Header(default=None),
+    x_internal_timestamp: str | None = Header(default=None),
+    x_internal_signature: str | None = Header(default=None),
 ):
+    if x_internal_service != "billing-service" or not verify_internal_service(
+        x_internal_service,
+        x_internal_timestamp,
+        x_internal_signature,
+        method=request.method,
+        path=request.url.path + (f"?{request.url.query}" if request.url.query else ""),
+        body=await request.body(),
+    ):
+        from udpt_common.exceptions import ForbiddenError
+
+        raise ForbiddenError("Internal endpoint only")
     repo = AppendixRepository(session)
     data = await repo.list_effective_by_contract_code(contract_code, as_of)
     return SuccessResponse(data=data)
@@ -29,11 +45,21 @@ async def list_effective_appendices(
 
 @router.post("/workflow-status", response_model=SuccessResponse[dict])
 async def workflow_status_callback(
+    request: Request,
     payload: WorkflowStatusCallback,
     session: AsyncSession = Depends(get_db),
     x_internal_service: str | None = Header(default=None),
+    x_internal_timestamp: str | None = Header(default=None),
+    x_internal_signature: str | None = Header(default=None),
 ):
-    if x_internal_service != "workflow-service":
+    if x_internal_service != "workflow-service" or not verify_internal_service(
+        x_internal_service,
+        x_internal_timestamp,
+        x_internal_signature,
+        method=request.method,
+        path=request.url.path + (f"?{request.url.query}" if request.url.query else ""),
+        body=await request.body(),
+    ):
         from udpt_common.exceptions import ForbiddenError
 
         raise ForbiddenError("Internal endpoint only")
@@ -45,7 +71,6 @@ async def workflow_status_callback(
             message="Contract status synced from workflow",
         )
     if payload.document_type == "APPENDIX":
-
         appendix = await AppendixService(
             AppendixRepository(session), ContractRepository(session)
         ).apply_workflow_status(payload)

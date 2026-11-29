@@ -3,18 +3,23 @@ import { Link } from 'react-router-dom'
 import { pricingApi } from '@/api/modules'
 import { useAsync } from '@/hooks/useAsync'
 import { useToast } from '@/context/ToastContext'
+import { useAuth } from '@/context/AuthContext'
 import { useLocale } from '@/context/LocaleContext'
-import { PageHeader, StatusBadge, TableSkeleton } from '@/components/ui'
+import { PageCreateToggle, PageHeader, StatusBadge, TableSkeleton } from '@/components/ui'
 import DataTable, { type DataTableColumn } from '@/components/ui/DataTable'
-import { formatNumber } from '@/i18n/helpers'
+import ServiceLabel from '@/components/logistics/ServiceLabel'
+import { formatNumber, formatShortDate } from '@/i18n/helpers'
 import { interpolate } from '@/i18n/messages'
 import type { PriceList, PriceListCompareRow, ServiceCatalogItem } from '@/types/domain'
 
 export default function PriceListsPage() {
+  const { hasRole } = useAuth()
+  const canManagePricing = hasRole('SALES_STAFF', 'SALES_MANAGER', 'ADMIN')
   const { showToast } = useToast()
   const { t, locale } = useLocale()
   const lists = useAsync(async () => (await pricingApi.listPriceLists()).data, [])
   const catalog = useAsync(async () => (await pricingApi.listCatalog()).data, [])
+  const serviceByCode = new Map((catalog.data ?? []).map((service) => [service.code, service]))
   const [form, setForm] = useState({
     contract_code: 'HD2026001',
     version: `demo-${Date.now().toString().slice(-6)}`,
@@ -24,6 +29,7 @@ export default function PriceListsPage() {
     unit_price: 100000,
   })
   const [saving, setSaving] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
   const [submitting, setSubmitting] = useState<string | null>(null)
   const [compareA, setCompareA] = useState('')
   const [compareB, setCompareB] = useState('')
@@ -41,7 +47,7 @@ export default function PriceListsPage() {
   async function onCreate(event: FormEvent) {
     event.preventDefault()
     if (!form.service_code) {
-      showToast('error', 'Missing service', 'Select a service from the catalog')
+      showToast('error', t('toast.error'), t('form.selectService'))
       return
     }
     setSaving(true)
@@ -58,6 +64,7 @@ export default function PriceListsPage() {
         ...prev,
         version: `demo-${Date.now().toString().slice(-6)}`,
       }))
+      setCreateOpen(false)
       await lists.reload()
     } catch (err) {
       showToast('error', t('toast.createFailed'), err instanceof Error ? err.message : t('error.unknown'))
@@ -102,7 +109,7 @@ export default function PriceListsPage() {
   }
 
   function listLabel(pl: PriceList) {
-    return `${pl.contract_code} v${pl.version} (${pl.effective_from} → ${pl.effective_to})`
+    return `${pl.contract_code} v${pl.version} (${formatShortDate(pl.effective_from)} → ${formatShortDate(pl.effective_to)})`
   }
 
   const columns: DataTableColumn<PriceList>[] = [
@@ -110,15 +117,15 @@ export default function PriceListsPage() {
       <Link to={`/pricing/${r.id}`} className="link-primary cell-mono">{r.contract_code}</Link>
     ) },
     { key: 'version', header: t('col.version'), sortable: true, sortValue: (r) => r.version, render: (r) => `v${r.version}` },
-    { key: 'from', header: t('col.from'), sortable: true, sortValue: (r) => r.effective_from, render: (r) => r.effective_from },
-    { key: 'to', header: t('col.to'), render: (r) => r.effective_to },
+    { key: 'from', header: t('col.from'), sortable: true, sortValue: (r) => r.effective_from, render: (r) => formatShortDate(r.effective_from) },
+    { key: 'to', header: t('col.to'), render: (r) => formatShortDate(r.effective_to) },
     { key: 'items', header: t('col.items'), render: (r) => r.items?.length ?? t('common.none') },
     { key: 'status', header: t('col.status'), render: (r) => <StatusBadge status={r.status} /> },
     {
       key: 'actions',
       header: t('col.actions'),
       render: (r) =>
-        r.status === 'DRAFT' ? (
+        canManagePricing && r.status === 'DRAFT' ? (
           <button className="btn btn-sm" disabled={submitting === r.id} onClick={() => submitList(r)}>
             {submitting === r.id ? '…' : t('common.submit')}
           </button>
@@ -132,16 +139,25 @@ export default function PriceListsPage() {
         eyebrow={t('uc.pricingCatalog')}
         title={t('page.pricing.title')}
         subtitle={t('page.pricing.subtitle')}
+        actions={canManagePricing && (
+          <PageCreateToggle
+            open={createOpen}
+            panelId="price-list-create-panel"
+            openLabel={t('card.newPriceList')}
+            closeLabel={t('common.cancel')}
+            onToggle={() => setCreateOpen((open) => !open)}
+          />
+        )}
       />
 
-      <div className="card" style={{ marginBottom: 20 }}>
+      {canManagePricing && <section className="card create-record-panel" id="price-list-create-panel" hidden={!createOpen} aria-labelledby="price-list-create-title">
         <div className="card-header">
           <div>
-            <h3 className="card-title">{t('card.newPriceList')}</h3>
+            <h2 className="card-title" id="price-list-create-title">{t('card.newPriceList')}</h2>
             <p className="card-subtitle">{t('card.newPriceListDesc')}</p>
           </div>
         </div>
-        <form className="form-grid" style={{ maxWidth: 640 }} onSubmit={onCreate}>
+        <form className="form-grid create-record-form price-list-create-form" onSubmit={onCreate}>
           <div className="form-field">
             <label htmlFor="pl-contract">{t('form.contractCode')}</label>
             <input id="pl-contract" className="input" value={form.contract_code} onChange={(e) => setForm({ ...form, contract_code: e.target.value })} required />
@@ -179,16 +195,16 @@ export default function PriceListsPage() {
             <button className="btn" type="submit" disabled={saving}>{saving ? t('common.creating') : t('common.create')}</button>
           </div>
         </form>
-      </div>
+      </section>}
 
-      <div className="card" style={{ marginBottom: 20 }}>
+      <div className="card price-list-compare-card" style={{ marginBottom: 20 }}>
         <div className="card-header">
           <div>
             <h3 className="card-title">{t('pricing.compareTitle')}</h3>
             <p className="card-subtitle">{t('pricing.compareSubtitle')}</p>
           </div>
         </div>
-        <form className="form-grid" style={{ maxWidth: 720 }} onSubmit={runCompare}>
+        <form className="form-grid pricing-compare-form" onSubmit={runCompare}>
           <div className="form-grid-2">
             <div className="form-field">
               <label htmlFor="compare-a">{t('pricing.selectListA')}</label>
@@ -240,15 +256,15 @@ export default function PriceListsPage() {
                 <thead>
                   <tr>
                     <th>{t('col.service')}</th>
-                    <th>{compareMeta.labelA}</th>
-                    <th>{compareMeta.labelB}</th>
-                    <th>{t('pricing.priceDelta')}</th>
+                    <th>{compareMeta.labelA} ({t('billing.currency')})</th>
+                    <th>{compareMeta.labelB} ({t('billing.currency')})</th>
+                    <th>{t('pricing.priceDelta')} ({t('billing.currency')})</th>
                   </tr>
                 </thead>
                 <tbody>
                   {compareRows.map((row) => (
                     <tr key={row.service_code}>
-                      <td className="cell-mono">{row.service_code}</td>
+                      <td><ServiceLabel code={row.service_code} services={serviceByCode} /></td>
                       <td>
                         {row.price_a != null ? formatNumber(row.price_a, locale) : t('pricing.onlyInB')}
                       </td>
@@ -281,7 +297,7 @@ export default function PriceListsPage() {
             <p className="card-subtitle">{interpolate(t('card.activePriceListsCount'), { count: lists.data?.length ?? 0 })}</p>
           </div>
         </div>
-        {lists.error && <div className="alert alert-error">{lists.error}</div>}
+        {lists.error && <div className="alert alert-error" role="alert">{lists.error}</div>}
         {lists.loading ? (
           <TableSkeleton rows={4} />
         ) : (

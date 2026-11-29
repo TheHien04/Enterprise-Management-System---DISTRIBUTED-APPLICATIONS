@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-import asyncio
 import os
+import time
 from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
 import pytest
 
-GATEWAY_URL = os.getenv("UDPT_GATEWAY_URL", "http://localhost:8080")
+from backend.tests.testing_utils import skip_or_fail
+
+GATEWAY_URL = os.getenv("UDPT_GATEWAY_URL", "http://127.0.0.1:8080")
 
 USER_CREDENTIALS: dict[str, tuple[str, str]] = {
     "sale01": ("sale01", "sale01"),
@@ -20,16 +22,11 @@ USER_CREDENTIALS: dict[str, tuple[str, str]] = {
     "account01": ("account01", "account01"),
     "director01": ("director01", "director01"),
     "ops01": ("ops01", "ops01"),
+    "customer01": ("customer01", "customer01"),
     "admin01": ("admin01", "admin01"),
 }
 
-CONTRACT_APPROVAL_CHAIN: list[tuple[str, str]] = [
-    ("sale01", "sale01"),
-    ("manager01", "manager01"),
-    ("legal01", "legal01"),
-    ("account01", "account01"),
-    ("director01", "director01"),
-]
+CONTRACT_APPROVAL_CHAIN = ("manager01", "legal01", "account01", "director01")
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -49,22 +46,39 @@ def gateway_url() -> str:
 
 
 @pytest.fixture(scope="session")
-def event_loop():
-    loop = asyncio.new_event_loop()
-    yield loop
-    loop.close()
+def stack_available(gateway_url: str) -> str:
+    """Wait for the gateway and a database-backed upstream before integration tests."""
+    deadline = time.monotonic() + 45
+    username, password = USER_CREDENTIALS["ops01"]
+    last_state = "gateway has not answered yet"
 
+    with httpx.Client(timeout=2.0) as client:
+        while time.monotonic() < deadline:
+            try:
+                health = client.get(f"{gateway_url}/health")
+                if health.status_code != 200:
+                    last_state = f"gateway health returned {health.status_code}"
+                else:
+                    login = client.post(
+                        f"{gateway_url}/api/v1/auth/login",
+                        json={"username": username, "password": password},
+                    )
+                    if login.status_code != 200:
+                        last_state = f"demo auth returned {login.status_code}"
+                    else:
+                        token = login.json().get("access_token")
+                        periods = client.get(
+                            f"{gateway_url}/api/v1/operations/periods",
+                            headers={"Authorization": f"Bearer {token}"},
+                        )
+                        if periods.status_code == 200:
+                            return gateway_url
+                        last_state = f"operations upstream returned {periods.status_code}"
+            except httpx.HTTPError as exc:
+                last_state = str(exc)
+            time.sleep(0.5)
 
-@pytest.fixture(scope="session")
-async def stack_available(gateway_url: str) -> str:
-    """Skip the entire module when the gateway is not reachable."""
-    try:
-        async with httpx.AsyncClient(timeout=3.0) as client:
-            response = await client.get(f"{gateway_url}/health")
-            if response.status_code != 200:
-                pytest.skip(f"Gateway unhealthy at {gateway_url} (status {response.status_code})")
-    except (httpx.ConnectError, httpx.TimeoutException):
-        pytest.skip(f"Gateway not available at {gateway_url}")
+    skip_or_fail(f"Integration stack not ready at {gateway_url} after 45 seconds ({last_state})")
     return gateway_url
 
 
@@ -118,6 +132,16 @@ async def director01_headers(http_client: httpx.AsyncClient) -> dict[str, str]:
 @pytest.fixture
 async def ops01_headers(http_client: httpx.AsyncClient) -> dict[str, str]:
     return await auth_headers(http_client, "ops01")
+
+
+@pytest.fixture
+async def customer01_headers(http_client: httpx.AsyncClient) -> dict[str, str]:
+    return await auth_headers(http_client, "customer01")
+
+
+@pytest.fixture
+async def admin01_headers(http_client: httpx.AsyncClient) -> dict[str, str]:
+    return await auth_headers(http_client, "admin01")
 
 
 async def get_contract_by_code(
@@ -181,13 +205,18 @@ async def approve_contract_fully(
     contract_id: str,
     workflow_id: str,
 ) -> None:
-    for username, _ in CONTRACT_APPROVAL_CHAIN:
+    viewer_headers = await auth_headers(client, "sale01")
+    progress_response = await client.get(f"/api/v1/workflows/{workflow_id}", headers=viewer_headers)
+    progress_response.raise_for_status()
+    first_reviewer = progress_response.json()["data"]["workflow"]["current_assignee_user_id"]
+    for username in (first_reviewer, *CONTRACT_APPROVAL_CHAIN):
         response = await approve_workflow(client, username, workflow_id)
         assert response.status_code == 200, response.text
 
 
 async def activate_due_contracts(client: httpx.AsyncClient, headers: dict[str, str]) -> None:
-    response = await client.post("/api/v1/contracts/activate-due", headers=headers)
+    director_headers = await auth_headers(client, "director01")
+    response = await client.post("/api/v1/contracts/activate-due", headers=director_headers)
     response.raise_for_status()
 
 
@@ -211,14 +240,14 @@ async def ensure_active_contract(
     elif contract["status"] == "UNDER_REVIEW" and contract.get("workflow_id"):
         pass
     else:
-        pytest.skip(f"Contract {code} in unexpected state: {contract['status']}")
+        skip_or_fail(f"Contract {code} in unexpected state: {contract['status']}")
 
     workflow_id = contract.get("workflow_id")
     if not workflow_id:
         contract = await get_contract_by_code(client, headers, code)
         workflow_id = contract.get("workflow_id")
     if not workflow_id:
-        pytest.skip(f"No workflow for contract {code}")
+        skip_or_fail(f"No workflow for contract {code}")
 
     if contract["status"] == "UNDER_REVIEW":
         await approve_contract_fully(client, contract["id"], workflow_id)
@@ -226,7 +255,7 @@ async def ensure_active_contract(
 
     contract = await get_contract_by_code(client, headers, code)
     if contract["status"] not in {"ACTIVE", "APPROVED"}:
-        pytest.skip(f"Could not activate contract {code}: status={contract['status']}")
+        skip_or_fail(f"Could not activate contract {code}: status={contract['status']}")
     return contract
 
 
@@ -251,13 +280,7 @@ async def ensure_billing_period(
         )
         assert create_response.status_code == 200, create_response.text
         match = create_response.json()["data"]
-    if lock and match["status"] not in {"RECONCILED", "LOCKED"}:
-        lock_response = await client.post(
-            f"/api/v1/operations/periods/{period}/lock",
-            headers=ops_headers,
-        )
-        assert lock_response.status_code == 200, lock_response.text
-    elif lock and match["status"] == "RECONCILED":
+    if lock and match["status"] != "LOCKED":
         lock_response = await client.post(
             f"/api/v1/operations/periods/{period}/lock",
             headers=ops_headers,

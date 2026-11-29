@@ -8,12 +8,12 @@ class Settings(BaseSettings):
     service_title: str = "Billing Service"
     service_description: str = "Billing sheets and adjustments"
     service_port: int = 8004
-    debug: bool = True
+    debug: bool = False
+    demo_mode: bool = False
 
-    database_url: str = "postgresql+psycopg://udpt:udpt_secret@postgres:5432/billing_db"
+    database_url: str
     redis_url: str = "redis://redis:6379/0"
     kafka_bootstrap_servers: str = "kafka:9092"
-    jwt_secret: str = "change-me"
     jwt_algorithm: str = "HS256"
     pricing_service_url: str = "http://pricing-service:8002"
     operation_service_url: str = "http://operation-service:8003"

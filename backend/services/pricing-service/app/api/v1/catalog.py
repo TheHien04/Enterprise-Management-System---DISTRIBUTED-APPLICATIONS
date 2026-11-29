@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
+from udpt_common.deps import RequestUser, get_request_user
 from udpt_common.responses import SuccessResponse
 
 from app.core.deps import get_db
@@ -21,6 +22,10 @@ async def list_services(session: AsyncSession = Depends(get_db)):
 
 
 @router.post("", response_model=SuccessResponse[ServiceCatalogOut])
-async def create_service(payload: ServiceCatalogCreate, session: AsyncSession = Depends(get_db)):
-    data = await _service(session).create_service(payload)
+async def create_service(
+    payload: ServiceCatalogCreate,
+    session: AsyncSession = Depends(get_db),
+    user: RequestUser = Depends(get_request_user),
+):
+    data = await _service(session).create_service(payload, actor_id=user.user_id)
     return SuccessResponse(data=data, message="Service created")

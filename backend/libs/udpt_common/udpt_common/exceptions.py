@@ -1,5 +1,3 @@
-
-
 class AppError(Exception):
     def __init__(self, message: str, code: str = "APP_ERROR", status_code: int = 400):
         self.message = message
@@ -27,3 +25,8 @@ class ForbiddenError(AppError):
 class ConflictError(AppError):
     def __init__(self, message: str = "Conflict"):
         super().__init__(message, code="CONFLICT", status_code=409)
+
+
+class ServiceUnavailableError(AppError):
+    def __init__(self, message: str = "A required service is temporarily unavailable"):
+        super().__init__(message, code="DEPENDENCY_UNAVAILABLE", status_code=503)

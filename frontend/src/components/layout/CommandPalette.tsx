@@ -37,6 +37,8 @@ export default function CommandPalette({
   const [activeIndex, setActiveIndex] = useState(0)
   const [showHelp, setShowHelp] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const helpButtonRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     if (!open) {
@@ -47,7 +49,6 @@ export default function CommandPalette({
     }
     setShowHelp(startWithHelp)
     setRecent(getRecentEntities())
-    if (!startWithHelp) inputRef.current?.focus()
     let cancelled = false
     ;(async () => {
       try {
@@ -71,6 +72,14 @@ export default function CommandPalette({
       cancelled = true
     }
   }, [open, hasRole, startWithHelp])
+
+  useEffect(() => {
+    if (!open) return
+    window.requestAnimationFrame(() => {
+      if (showHelp) helpButtonRef.current?.focus()
+      else inputRef.current?.focus()
+    })
+  }, [open, showHelp])
 
   const shortcuts: ShortcutRow[] = [
     { keys: '⌘K / Ctrl+K', label: t('cmd.shortcut.palette') },
@@ -151,6 +160,23 @@ export default function CommandPalette({
   }
 
   function onKeyDown(event: KeyboardEvent) {
+    if (event.key === 'Tab') {
+      const focusable = panelRef.current?.querySelectorAll<HTMLElement>(
+        'input:not([disabled]), button:not([disabled])',
+      )
+      const first = focusable?.[0]
+      const last = focusable?.[focusable.length - 1]
+      if (first && last) {
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault()
+          last.focus()
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault()
+          first.focus()
+        }
+      }
+      return
+    }
     if (event.key === 'Escape') {
       event.preventDefault()
       if (showHelp) {
@@ -188,13 +214,13 @@ export default function CommandPalette({
 
   return (
     <div className="cmd-overlay" role="dialog" aria-modal="true" aria-label={t('cmd.title')} onClick={onClose}>
-      <div className="cmd-panel" onClick={(e) => e.stopPropagation()} onKeyDown={onKeyDown}>
+      <div ref={panelRef} className="cmd-panel" onClick={(e) => e.stopPropagation()} onKeyDown={onKeyDown}>
         {showHelp ? (
           <>
             <div className="cmd-search">
               {Icons.infoCircle}
               <span className="cmd-help-title">{t('cmd.shortcutsTitle')}</span>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowHelp(false)}>
+              <button ref={helpButtonRef} type="button" className="btn btn-secondary btn-sm" onClick={() => setShowHelp(false)}>
                 {t('cmd.backToSearch')}
               </button>
             </div>
@@ -220,11 +246,16 @@ export default function CommandPalette({
                 placeholder={t('cmd.placeholder')}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                role="combobox"
+                aria-label={t('cmd.placeholder')}
                 aria-autocomplete="list"
+                aria-expanded="true"
+                aria-controls="command-palette-options"
+                aria-activedescendant={items[activeIndex] ? `command-option-${items[activeIndex].id}` : undefined}
               />
               <kbd className="cmd-kbd">esc</kbd>
             </div>
-            <div className="cmd-list" role="listbox">
+            <div id="command-palette-options" className="cmd-list" role="listbox" aria-label={t('cmd.pages')}>
               {items.length === 0 ? (
                 <p className="cmd-empty">{t('common.noResults')}</p>
               ) : (
@@ -236,6 +267,7 @@ export default function CommandPalette({
                       {showGroup && <div className="cmd-group">{item.group}</div>}
                       <button
                         type="button"
+                        id={`command-option-${item.id}`}
                         role="option"
                         aria-selected={index === activeIndex}
                         className={`cmd-item${index === activeIndex ? ' active' : ''}`}

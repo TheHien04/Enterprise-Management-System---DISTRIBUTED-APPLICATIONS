@@ -1,0 +1,98 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  namespace: udpt
+  labels:
+    app: gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gateway
+  template:
+    metadata:
+      labels:
+        app: gateway
+    spec:
+      containers:
+        - name: gateway
+          image: udpt-gateway:latest
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: gateway-config
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: redis-secret
+                  key: REDIS_PASSWORD
+            - name: REDIS_URL
+              value: redis://:$(REDIS_PASSWORD)@redis:6379/0
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: udpt-auth-secret
+                  key: JWT_SECRET
+            - name: GATEWAY_ASSERTION_KEY_AUDIT_SERVICE
+              valueFrom:
+                secretKeyRef:
+                  name: udpt-auth-secret
+                  key: GATEWAY_ASSERTION_KEY_AUDIT_SERVICE
+            - name: GATEWAY_ASSERTION_KEY_BILLING_SERVICE
+              valueFrom:
+                secretKeyRef:
+                  name: udpt-auth-secret
+                  key: GATEWAY_ASSERTION_KEY_BILLING_SERVICE
+            - name: GATEWAY_ASSERTION_KEY_CONTRACT_SERVICE
+              valueFrom:
+                secretKeyRef:
+                  name: udpt-auth-secret
+                  key: GATEWAY_ASSERTION_KEY_CONTRACT_SERVICE
+            - name: GATEWAY_ASSERTION_KEY_ESIGN_SERVICE
+              valueFrom:
+                secretKeyRef:
+                  name: udpt-auth-secret
+                  key: GATEWAY_ASSERTION_KEY_ESIGN_SERVICE
+            - name: GATEWAY_ASSERTION_KEY_NOTIFICATION_SERVICE
+              valueFrom:
+                secretKeyRef:
+                  name: udpt-auth-secret
+                  key: GATEWAY_ASSERTION_KEY_NOTIFICATION_SERVICE
+            - name: GATEWAY_ASSERTION_KEY_OPERATION_SERVICE
+              valueFrom:
+                secretKeyRef:
+                  name: udpt-auth-secret
+                  key: GATEWAY_ASSERTION_KEY_OPERATION_SERVICE
+            - name: GATEWAY_ASSERTION_KEY_PRICING_SERVICE
+              valueFrom:
+                secretKeyRef:
+                  name: udpt-auth-secret
+                  key: GATEWAY_ASSERTION_KEY_PRICING_SERVICE
+            - name: GATEWAY_ASSERTION_KEY_WORKFLOW_SERVICE
+              valueFrom:
+                secretKeyRef:
+                  name: udpt-auth-secret
+                  key: GATEWAY_ASSERTION_KEY_WORKFLOW_SERVICE
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 5

@@ -1,0 +1,23 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kafka-topic-init
+  namespace: udpt
+  labels:
+    app: kafka-topic-init
+spec:
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        app: kafka-topic-init
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: create-domain-topics
+          image: confluentinc/cp-kafka:7.6.1
+          command: ["/bin/bash", "-ec"]
+          args:
+            - |
+              kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic udpt.domain.events --partitions 3 --replication-factor 1
+              kafka-topics --bootstrap-server kafka:9092 --create --if-not-exists --topic udpt.domain.events.dlq --partitions 3 --replication-factor 1

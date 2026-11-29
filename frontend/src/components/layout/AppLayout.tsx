@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   billingApi,
   contractsApi,
@@ -28,8 +28,9 @@ const POLL_MS = 30_000
 export default function AppLayout() {
   const { user, logout, hasRole } = useAuth()
   const { theme, toggleTheme } = useTheme()
-  const { locale, setLocale, t } = useLocale()
+  const { t } = useLocale()
   const navigate = useNavigate()
+  const location = useLocation()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [cmdOpen, setCmdOpen] = useState(false)
   const [cmdHelp, setCmdHelp] = useState(false)
@@ -38,6 +39,8 @@ export default function AppLayout() {
   const [pendingApprovals, setPendingApprovals] = useState(0)
   const [exceptionCount, setExceptionCount] = useState(0)
   const notifRef = useRef<HTMLDivElement>(null)
+  const cmdTriggerRef = useRef<HTMLButtonElement>(null)
+  const wasCmdOpenRef = useRef(false)
 
   const canSeeApprovals = hasRole(
     'SALES_STAFF',
@@ -103,6 +106,13 @@ export default function AppLayout() {
     const id = window.setInterval(() => void refreshChrome(), POLL_MS)
     return () => window.clearInterval(id)
   }, [refreshChrome])
+
+  useEffect(() => {
+    if (wasCmdOpenRef.current && !cmdOpen) {
+      window.requestAnimationFrame(() => cmdTriggerRef.current?.focus())
+    }
+    wasCmdOpenRef.current = cmdOpen
+  }, [cmdOpen])
 
   useEffect(() => {
     let chord: string | null = null
@@ -185,12 +195,18 @@ export default function AppLayout() {
     ),
   })).filter((section) => section.items.length > 0)
 
+  const currentNavItem = visibleSections
+    .flatMap((section) => section.items)
+    .filter((item) => location.pathname === item.to || location.pathname.startsWith(`${item.to}/`))
+    .sort((a, b) => b.to.length - a.to.length)[0]
+
   const unread = notifications.filter((n) => !n.read)
   const unreadCount = unread.length
   const latestUnread = unread.slice(0, 5)
 
   return (
     <div className={`layout${sidebarOpen ? ' sidebar-open' : ''}`}>
+      <a className="skip-link" href="#main-content">{t('common.skipToContent')}</a>
       <div
         className={`sidebar-backdrop${sidebarOpen ? ' open' : ''}`}
         onClick={() => setSidebarOpen(false)}
@@ -254,14 +270,15 @@ export default function AppLayout() {
                 {Icons.menu}
               </button>
               <div>
-                <span className="topbar-greeting">{t('common.welcomeBack')}</span>
-                <span className="topbar-title">{user?.fullName ?? t('brand.defaultUser')}</span>
+                <span className="topbar-greeting">{t('brand.tag')}</span>
+                <span className="topbar-title">{currentNavItem ? t(currentNavItem.labelKey) : t('brand.workspace')}</span>
               </div>
             </div>
           </div>
           <div className="topbar-right">
             <div className="topbar-controls">
               <button
+                ref={cmdTriggerRef}
                 type="button"
                 className="cmd-trigger"
                 onClick={() => setCmdOpen(true)}
@@ -271,10 +288,6 @@ export default function AppLayout() {
                 <span className="cmd-trigger-label">{t('cmd.open')}</span>
                 <kbd className="cmd-trigger-kbd">⌘K</kbd>
               </button>
-              <div className="locale-toggle">
-                <button className={locale === 'en' ? 'active' : ''} onClick={() => setLocale('en')}>EN</button>
-                <button className={locale === 'vi' ? 'active' : ''} onClick={() => setLocale('vi')}>VI</button>
-              </div>
               <button className="icon-btn" onClick={toggleTheme} aria-label={t('brand.toggleTheme')}>
                 {theme === 'light' ? Icons.moon : Icons.sun}
               </button>
@@ -346,7 +359,7 @@ export default function AppLayout() {
             </button>
           </div>
         </header>
-        <main className="content">
+        <main className="content" id="main-content">
           <Outlet />
         </main>
       </div>

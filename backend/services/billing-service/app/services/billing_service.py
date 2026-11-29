@@ -7,7 +7,13 @@ from uuid import UUID
 import httpx
 from udpt_common.audit_helper import log_audit
 from udpt_common.config_loader import load_json_config
-from udpt_common.exceptions import ConflictError, NotFoundError, ValidationError
+from udpt_common.exceptions import (
+    ConflictError,
+    NotFoundError,
+    ServiceUnavailableError,
+    ValidationError,
+)
+from udpt_common.internal_auth import signed_internal_headers
 
 from app.core.config import settings
 from app.domain.state_registry import (
@@ -44,8 +50,8 @@ def _pick_price_list(price_lists: list[dict], period_start: date, period_end: da
 
 
 class BillingSheetService:
-    LOCKED_EDIT_STATUSES = {"APPROVED", "REJECTED"}
-    LOCKED_SIGNING = {"SIGNED"}
+    LOCKED_EDIT_STATUSES = frozenset({"APPROVED", "REJECTED"})
+    LOCKED_SIGNING = frozenset({"SIGNED"})
 
     def __init__(self, repo: BillingSheetRepository):
         self.repo = repo
@@ -62,7 +68,7 @@ class BillingSheetService:
             raise NotFoundError("Billing sheet not found")
         return sheet
 
-    async def create_sheet(self, payload: BillingSheetCreate):
+    async def create_sheet(self, payload: BillingSheetCreate, actor_id: str = "system"):
         if await self.repo.get_by_contract_period(payload.contract_code, payload.period):
             raise ConflictError(
                 f"Billing sheet already exists for {payload.contract_code} / {payload.period}"
@@ -96,9 +102,25 @@ class BillingSheetService:
             issuance_status="DRAFT",
             items=items,
         )
-        return await self.repo.add(sheet)
+        sheet = await self.repo.add(sheet)
+        await log_audit(
+            service_name="billing-service",
+            entity_type="BILLING_SHEET",
+            entity_id=str(sheet.id),
+            action="CREATE",
+            actor_id=actor_id,
+            after_state={
+                "contract_code": sheet.contract_code,
+                "period": sheet.period,
+                "total": sheet.total,
+            },
+            audit_service_url=settings.audit_service_url,
+        )
+        return sheet
 
-    async def generate_sheet(self, contract_code: str, period: str, tax_rate: float = 0):
+    async def generate_sheet(
+        self, contract_code: str, period: str, tax_rate: float = 0, actor_id: str = "system"
+    ):
         """PAY-01/02/03: contract valid, period reconciled, snapshot prices."""
         if await self.repo.get_by_contract_period(contract_code, period):
             raise ConflictError(f"Billing sheet already exists for {contract_code} / {period}")
@@ -107,12 +129,18 @@ class BillingSheetService:
         period_start, period_end = _period_bounds(period)
         volumes = await self._fetch_volumes(contract_code, period)
         if not volumes:
-            raise ValidationError(f"No volume records for {contract_code} in period {period} (PAY-02)")
+            raise ValidationError(
+                f"No volume records for {contract_code} in period {period} (PAY-02)"
+            )
         price_lists = await self._fetch_price_lists(contract_code)
         price_list = _pick_price_list(price_lists, period_start, period_end)
         if not price_list:
-            raise ValidationError(f"No applicable price list for {contract_code} in period {period} (PAY-01)")
-        price_map = {item["service_code"]: float(item["unit_price"]) for item in price_list.get("items", [])}
+            raise ValidationError(
+                f"No applicable price list for {contract_code} in period {period} (PAY-01)"
+            )
+        price_map = {
+            item["service_code"]: float(item["unit_price"]) for item in price_list.get("items", [])
+        }
         price_map.update(self._contract_service_prices(contract_code))
         appendices = await self._fetch_effective_appendices(contract_code, period_end)
         for appendix in appendices:
@@ -160,25 +188,27 @@ class BillingSheetService:
         )
         sheet = await self.repo.add(sheet)
         await log_audit(
+            service_name="billing-service",
             entity_type="BILLING_SHEET",
             entity_id=str(sheet.id),
             action="GENERATE",
-            actor_id="system",
+            actor_id=actor_id,
             after_state={"contract_code": contract_code, "period": period, "total": sheet.total},
             audit_service_url=settings.audit_service_url,
         )
         return sheet
 
-    async def reconcile_sheet(self, sheet_id):
+    async def reconcile_sheet(self, sheet_id, actor_id: str = "system"):
         sheet = await self._get_editable_sheet(sheet_id)
         before = sheet.approval_status
         self.approval_sm.assert_transition(sheet.approval_status, "RECONCILED")
         sheet.approval_status = "RECONCILED"
         await log_audit(
+            service_name="billing-service",
             entity_type="BILLING_SHEET",
             entity_id=str(sheet.id),
             action="RECONCILE",
-            actor_id="system",
+            actor_id=actor_id,
             before_state=before,
             after_state=sheet.approval_status,
             audit_service_url=settings.audit_service_url,
@@ -197,20 +227,30 @@ class BillingSheetService:
             sheet.approval_status = "RECONCILED"
         self.approval_sm.assert_transition(sheet.approval_status, "SUBMITTED")
         sheet.approval_status = "SUBMITTED"
+        workflow_payload = {
+            "document_type": "BILLING_SHEET",
+            "document_id": str(sheet.id),
+            "submitted_by": user_id,
+        }
         async with httpx.AsyncClient(timeout=20.0) as client:
             response = await client.post(
                 f"{settings.workflow_service_url}/api/v1/workflows/start",
-                json={
-                    "document_type": "BILLING_SHEET",
-                    "document_id": str(sheet.id),
-                    "submitted_by": user_id,
+                json=workflow_payload,
+                headers={
+                    "X-User-Id": user_id,
+                    **signed_internal_headers(
+                        "billing-service",
+                        method="POST",
+                        path="/api/v1/workflows/start",
+                        json_body=workflow_payload,
+                    ),
                 },
-                headers={"X-User-Id": user_id},
             )
         if response.status_code >= 400:
             body = response.json()
             raise ValidationError(body.get("error", {}).get("message", "Workflow start failed"))
         await log_audit(
+            service_name="billing-service",
             entity_type="BILLING_SHEET",
             entity_id=str(sheet.id),
             action="SUBMIT",
@@ -227,7 +267,9 @@ class BillingSheetService:
             raise NotFoundError("Billing sheet not found")
         return await self.repo.list_adjustments(sheet_id)
 
-    async def add_adjustment(self, sheet_id: UUID, payload: AdjustmentCreate, created_by: str = "account01"):
+    async def add_adjustment(
+        self, sheet_id: UUID, payload: AdjustmentCreate, created_by: str = "account01"
+    ):
         sheet = await self._get_editable_sheet(sheet_id)
         if payload.adjustment_type == "QUANTITY":
             if not payload.service_code:
@@ -249,6 +291,7 @@ class BillingSheetService:
         sheet.adjustments.append(adjustment)
         self._recalculate_totals(sheet)
         await log_audit(
+            service_name="billing-service",
             entity_type="BILLING_SHEET",
             entity_id=str(sheet.id),
             action="ADJUSTMENT_ADD",
@@ -263,7 +306,9 @@ class BillingSheetService:
         )
         return adjustment
 
-    async def delete_adjustment(self, sheet_id: UUID, adjustment_id: UUID, actor_id: str = "account01"):
+    async def delete_adjustment(
+        self, sheet_id: UUID, adjustment_id: UUID, actor_id: str = "account01"
+    ):
         sheet = await self._get_editable_sheet(sheet_id)
         adjustment = await self.repo.get_adjustment(adjustment_id)
         if not adjustment or adjustment.billing_sheet_id != sheet.id:
@@ -272,6 +317,7 @@ class BillingSheetService:
         sheet.adjustments = [a for a in sheet.adjustments if a.id != adjustment_id]
         self._recalculate_totals(sheet)
         await log_audit(
+            service_name="billing-service",
             entity_type="BILLING_SHEET",
             entity_id=str(sheet.id),
             action="ADJUSTMENT_DELETE",
@@ -288,75 +334,152 @@ class BillingSheetService:
         sheet = await self.repo.get_by_id(UUID(payload.document_id))
         if not sheet:
             raise NotFoundError("Billing sheet not found")
+        before = sheet.approval_status
         if payload.workflow_status == "APPROVED":
+            if sheet.approval_status == "APPROVED":
+                return sheet
             self.approval_sm.assert_transition(sheet.approval_status, "APPROVED")
             sheet.approval_status = "APPROVED"
         elif payload.workflow_status == "REJECTED":
+            if sheet.approval_status == "REJECTED":
+                return sheet
             self.approval_sm.assert_transition(sheet.approval_status, "REJECTED")
             sheet.approval_status = "REJECTED"
         elif payload.workflow_status == "REVISION_REQUESTED":
+            if sheet.approval_status == "REVISION_REQUESTED":
+                return sheet
             self.approval_sm.assert_transition(sheet.approval_status, "REVISION_REQUESTED")
             sheet.approval_status = "REVISION_REQUESTED"
+        if before != sheet.approval_status:
+            await log_audit(
+                service_name="billing-service",
+                entity_type="BILLING_SHEET",
+                entity_id=str(sheet.id),
+                action="WORKFLOW_STATUS",
+                actor_id="workflow-service",
+                before_state=before,
+                after_state=sheet.approval_status,
+                note=payload.workflow_status,
+                audit_service_url=settings.audit_service_url,
+            )
         return sheet
 
-    async def send_for_esign(self, sheet_id):
+    async def send_for_esign(self, sheet_id, actor_id: str = "system"):
         """PAY-06: only after internal approval. PAY-07: retry allowed from FAILED."""
         sheet = await self.repo.get_by_id(sheet_id)
         if not sheet:
             raise NotFoundError("Billing sheet not found")
         if sheet.approval_status != "APPROVED":
             raise ValidationError("Billing sheet must be APPROVED before e-sign (PAY-06)")
-        if sheet.signing_status == "FAILED":
-            self.signing_sm.assert_transition(sheet.signing_status, "PENDING_SEND")
-            sheet.signing_status = "PENDING_SEND"
-        elif sheet.signing_status in {"NONE", "CANCELLED"}:
+        if sheet.signing_status in {"FAILED", "NONE", "CANCELLED"}:
             self.signing_sm.assert_transition(sheet.signing_status, "PENDING_SEND")
             sheet.signing_status = "PENDING_SEND"
         elif sheet.signing_status != "PENDING_SEND":
             raise ValidationError(f"Cannot send e-sign from signing_status={sheet.signing_status}")
         self.signing_sm.assert_transition(sheet.signing_status, "SIGNING")
         sheet.signing_status = "SIGNING"
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            await client.post(
-                f"{settings.esign_service_url}/api/v1/signing-sessions/start",
-                json={"document_type": "BILLING_SHEET", "document_id": str(sheet.id)},
-            )
+        signing_payload = {"document_type": "BILLING_SHEET", "document_id": str(sheet.id)}
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                response = await client.post(
+                    f"{settings.esign_service_url}/api/v1/signing-sessions/start",
+                    json=signing_payload,
+                    headers=signed_internal_headers(
+                        "billing-service",
+                        method="POST",
+                        path="/api/v1/signing-sessions/start",
+                        json_body=signing_payload,
+                    ),
+                )
+                response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise ServiceUnavailableError(
+                "E-sign service could not start a signing session"
+            ) from exc
+        await log_audit(
+            service_name="billing-service",
+            entity_type="BILLING_SHEET",
+            entity_id=str(sheet.id),
+            action="SEND_FOR_ESIGN",
+            actor_id=actor_id,
+            after_state={"signing_status": sheet.signing_status},
+            audit_service_url=settings.audit_service_url,
+        )
         return sheet
 
-    async def complete_esign(self, sheet_id, success: bool):
+    async def complete_esign(self, sheet_id, success: bool, actor_id: str = "system"):
         """PAY-07: reflect signing result; keep APPROVED on failure so retry is allowed."""
         sheet = await self.repo.get_by_id(sheet_id)
         if not sheet:
             raise NotFoundError("Billing sheet not found")
+        target_status = "SIGNED" if success else "FAILED"
+        if sheet.signing_status == target_status:
+            return sheet
+        before = sheet.signing_status
         if success:
             self.signing_sm.assert_transition(sheet.signing_status, "SIGNED")
             sheet.signing_status = "SIGNED"
         elif sheet.signing_status == "SIGNING":
             self.signing_sm.assert_transition(sheet.signing_status, "FAILED")
             sheet.signing_status = "FAILED"
+        else:
+            raise ConflictError(
+                f"Cannot apply failed e-sign callback from signing_status={sheet.signing_status}"
+            )
+        await log_audit(
+            service_name="billing-service",
+            entity_type="BILLING_SHEET",
+            entity_id=str(sheet.id),
+            action="ESIGN_RESULT",
+            actor_id=actor_id,
+            before_state={"signing_status": before},
+            after_state={"signing_status": sheet.signing_status},
+            audit_service_url=settings.audit_service_url,
+        )
         return sheet
 
-    async def publish_sheet(self, sheet_id):
+    async def publish_sheet(self, sheet_id, actor_id: str = "system"):
         sheet = await self.repo.get_by_id(sheet_id)
         if not sheet:
             raise NotFoundError("Billing sheet not found")
         if sheet.signing_status != "SIGNED":
             raise ValidationError("Billing sheet must be signed before publish")
+        before = sheet.issuance_status
         self.issuance_sm.assert_transition(sheet.issuance_status, "ISSUED")
         sheet.issuance_status = "ISSUED"
+        await log_audit(
+            service_name="billing-service",
+            entity_type="BILLING_SHEET",
+            entity_id=str(sheet.id),
+            action="PUBLISH",
+            actor_id=actor_id,
+            before_state=before,
+            after_state=sheet.issuance_status,
+            audit_service_url=settings.audit_service_url,
+        )
         return sheet
 
     async def _get_editable_sheet(self, sheet_id):
         sheet = await self.repo.get_by_id(sheet_id)
         if not sheet:
             raise NotFoundError("Billing sheet not found")
-        if sheet.approval_status in self.LOCKED_EDIT_STATUSES or sheet.signing_status in self.LOCKED_SIGNING:
-            raise ValidationError("Approved/signed billing sheets cannot be edited directly (PAY-05)")
+        if (
+            sheet.approval_status in self.LOCKED_EDIT_STATUSES
+            or sheet.signing_status in self.LOCKED_SIGNING
+        ):
+            raise ValidationError(
+                "Approved/signed billing sheets cannot be edited directly (PAY-05)"
+            )
         return sheet
 
     async def _assert_contract_valid(self, contract_code: str, period: str):
         async with httpx.AsyncClient(timeout=15.0) as client:
-            response = await client.get(f"{settings.contract_service_url}/api/v1/contracts")
+            response = await client.get(
+                f"{settings.contract_service_url}/api/v1/contracts",
+                headers=signed_internal_headers(
+                    "billing-service", method="GET", path="/api/v1/contracts"
+                ),
+            )
         if response.status_code >= 400:
             raise ValidationError("Unable to validate contract (PAY-01)")
         contracts = response.json().get("data", [])
@@ -374,6 +497,9 @@ class BillingSheetService:
         async with httpx.AsyncClient(timeout=15.0) as client:
             response = await client.get(
                 f"{settings.operation_service_url}/api/v1/periods",
+                headers=signed_internal_headers(
+                    "billing-service", method="GET", path="/api/v1/periods"
+                ),
             )
         if response.status_code >= 400:
             raise ValidationError("Unable to validate billing period (PAY-02)")
@@ -382,7 +508,9 @@ class BillingSheetService:
         if not match:
             raise ValidationError(f"Billing period {period} not found (PAY-02)")
         if match["status"] not in {"RECONCILED", "LOCKED"}:
-            raise ValidationError(f"Volume period {period} must be reconciled/locked before billing (PAY-02)")
+            raise ValidationError(
+                f"Volume period {period} must be reconciled/locked before billing (PAY-02)"
+            )
 
     def _contract_service_prices(self, contract_code: str) -> dict[str, float]:
         seed = load_json_config("seed_data.json")
@@ -397,6 +525,12 @@ class BillingSheetService:
             response = await client.get(
                 f"{settings.operation_service_url}/api/v1/volumes",
                 params={"contract_code": contract_code, "period": period},
+                headers=signed_internal_headers(
+                    "billing-service",
+                    method="GET",
+                    path="/api/v1/volumes",
+                    query_params={"contract_code": contract_code, "period": period},
+                ),
             )
         if response.status_code >= 400:
             raise ValidationError("Failed to fetch volumes from operation-service")
@@ -407,6 +541,12 @@ class BillingSheetService:
             response = await client.get(
                 f"{settings.pricing_service_url}/api/v1/price-lists",
                 params={"contract_code": contract_code},
+                headers=signed_internal_headers(
+                    "billing-service",
+                    method="GET",
+                    path="/api/v1/price-lists",
+                    query_params={"contract_code": contract_code},
+                ),
             )
         if response.status_code >= 400:
             raise ValidationError("Failed to fetch price lists from pricing-service")
@@ -417,6 +557,15 @@ class BillingSheetService:
             response = await client.get(
                 f"{settings.contract_service_url}/api/v1/internal/appendices",
                 params={"contract_code": contract_code, "as_of": period_end.isoformat()},
+                headers=signed_internal_headers(
+                    "billing-service",
+                    method="GET",
+                    path="/api/v1/internal/appendices",
+                    query_params={
+                        "contract_code": contract_code,
+                        "as_of": period_end.isoformat(),
+                    },
+                ),
             )
         if response.status_code >= 400:
             return []
@@ -427,9 +576,9 @@ class BillingSheetService:
         base_quantities = {item.service_code: float(item.quantity) for item in sheet.items}
         for adj in sheet.adjustments:
             if adj.adjustment_type == "QUANTITY" and adj.service_code:
-                base_quantities[adj.service_code] = base_quantities.get(adj.service_code, 0) + float(
-                    adj.quantity_delta
-                )
+                base_quantities[adj.service_code] = base_quantities.get(
+                    adj.service_code, 0
+                ) + float(adj.quantity_delta)
         for service_code, quantity in base_quantities.items():
             item = item_by_code.get(service_code)
             if item:

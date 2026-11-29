@@ -1,0 +1,193 @@
+/* Shared command-center language for every operational workspace page. */
+.page-header-command {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: 184px;
+  align-items: center;
+  gap: 20px;
+  overflow: hidden;
+  padding: 27px clamp(22px, 3vw, 36px);
+  margin: 0 0 25px;
+  color: #f3f8f9;
+  background:
+    radial-gradient(ellipse at 78% 28%, rgba(32, 160, 165, 0.3), transparent 32%),
+    linear-gradient(112deg, #071b2c 0%, #0a2a3e 62%, #0e3a4a 100%);
+  border: 1px solid rgba(104, 177, 181, 0.25);
+  border-radius: 18px;
+  box-shadow: 0 20px 44px rgba(7, 27, 44, 0.16);
+}
+
+.page-header-command::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: '';
+  opacity: 0.31;
+  background-image:
+    linear-gradient(rgba(203, 234, 234, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(203, 234, 234, 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: linear-gradient(110deg, transparent 18%, #000 100%);
+}
+
+.page-header-command::after {
+  position: absolute;
+  top: -95px;
+  right: 17%;
+  z-index: -1;
+  width: 285px;
+  height: 285px;
+  content: '';
+  border: 1px solid rgba(131, 221, 212, 0.23);
+  border-radius: 50%;
+  box-shadow: 0 0 0 32px rgba(131, 221, 212, 0.035), 0 0 0 72px rgba(131, 221, 212, 0.025);
+}
+
+.page-header-command .page-header-copy,
+.page-header-command .page-actions {
+  position: relative;
+  z-index: 2;
+}
+
+.page-header-command .page-header-copy {
+  flex: 1 1 560px;
+  min-width: 0;
+}
+
+.page-header-command .page-eyebrow {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 11px;
+  color: #f3c65c;
+  font-family: var(--font-mono);
+  font-size: 0.63rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.page-header-command .page-eyebrow::before {
+  width: 6px;
+  height: 6px;
+  content: '';
+  background: #80e0d1;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px rgba(128, 224, 209, 0.14), 0 0 16px rgba(128, 224, 209, 0.58);
+}
+
+.page-header-command .page-title {
+  max-width: 760px;
+  margin: 0 0 8px;
+  color: #f8fbfc;
+  font-size: clamp(1.9rem, 3vw, 2.65rem);
+  font-weight: 690;
+  letter-spacing: -0.06em;
+  line-height: 1.04;
+}
+
+.page-header-command .page-subtitle {
+  max-width: 620px;
+  margin: 0;
+  color: rgba(224, 240, 243, 0.76);
+  font-size: 0.87rem;
+  line-height: 1.55;
+}
+
+.page-header-art {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 0;
+  width: min(55%, 720px);
+  pointer-events: none;
+}
+
+.page-header-index {
+  position: absolute;
+  top: 50%;
+  right: 31%;
+  color: rgba(226, 247, 246, 0.075);
+  font-family: var(--font-mono);
+  font-size: clamp(7rem, 14vw, 12.5rem);
+  font-weight: 500;
+  letter-spacing: -0.12em;
+  line-height: 0.8;
+  transform: translateY(-50%);
+}
+
+.page-header-art svg {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform: translateY(-50%);
+}
+
+.page-header-route {
+  stroke: rgba(141, 224, 220, 0.7);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 8;
+  animation: page-route-flow 18s linear infinite;
+}
+
+.page-header-route-b {
+  stroke: rgba(244, 196, 90, 0.42);
+  stroke-dasharray: 2 11;
+  animation-direction: reverse;
+}
+
+.page-header-hub {
+  fill: #8de0d6;
+  stroke: rgba(141, 224, 220, 0.23);
+  stroke-width: 7;
+  paint-order: stroke fill;
+}
+
+.page-header-hub-gold {
+  fill: #f4c45a;
+  stroke: rgba(244, 196, 90, 0.25);
+}
+
+.page-header-art-caption {
+  position: absolute;
+  right: 24px;
+  bottom: 17px;
+  color: rgba(224, 240, 243, 0.48);
+  font-family: var(--font-mono);
+  font-size: 0.55rem;
+  font-weight: 650;
+  letter-spacing: 0.13em;
+}
+
+.page-header-command .page-actions {
+  align-self: flex-end;
+  margin: 0 0 2px auto;
+}
+
+.page-header-command .page-actions .btn-secondary {
+  color: #e8f2f4;
+  background: rgba(228, 244, 245, 0.08);
+  border-color: rgba(218, 242, 242, 0.28);
+  backdrop-filter: blur(8px);
+}
+
+.page-header-command .page-actions .btn-secondary:hover:not(:disabled) {
+  color: #fff;
+  background: rgba(228, 244, 245, 0.15);
+  border-color: rgba(218, 242, 242, 0.54);
+}
+
+.page-header-command .page-actions .btn:not(.btn-secondary) {
+  color: #08232e;
+  background: #92e5d8;
+  border-color: #92e5d8;
+  box-shadow: 0 8px 24px rgba(88, 214, 197, 0.19);
+}
+
+.page-header-command .page-actions .btn:not(.btn-secondary):hover:not(:disabled) {
+  color: #08232e;
+  background: #b3eee5;
+}

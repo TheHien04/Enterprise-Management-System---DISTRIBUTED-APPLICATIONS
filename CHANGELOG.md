@@ -11,12 +11,15 @@ and this project uses a course-release cadence rather than semantic production v
 
 - MIT license, contributing guide, and security policy
 - GitHub Actions CI (Python compile/lint, frontend production build)
-- Reproducible frontend lockfile (`package-lock.json`) and Node 20 pin (`.nvmrc`)
+- Reproducible frontend lockfile (`package-lock.json`) and Node 24 pin (`.nvmrc`)
 - Research-style README with Mermaid architecture diagrams and UI screenshots
+- Production readiness assessment with explicit deployment gates and verification limits
+- Demo-only e-sign completion guard and signed internal result callback
 
 ### Fixed
 
 - Vite `@` alias resolution on paths that contain spaces (`fileURLToPath`)
+- Portal API routing through same-origin Nginx/Vite proxies and corrected contributor guidance
 
 ## [0.1.0] — 2026-09
 

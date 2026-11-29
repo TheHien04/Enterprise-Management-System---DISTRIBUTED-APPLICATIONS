@@ -12,7 +12,11 @@ class PriceListRepository:
         self.session = session
 
     async def list_all(self, contract_code: str | None = None) -> list[PriceList]:
-        stmt = select(PriceList).options(selectinload(PriceList.items)).order_by(PriceList.effective_from.desc())
+        stmt = (
+            select(PriceList)
+            .options(selectinload(PriceList.items))
+            .order_by(PriceList.effective_from.desc())
+        )
         if contract_code:
             stmt = stmt.where(PriceList.contract_code == contract_code)
         result = await self.session.scalars(stmt)
@@ -20,7 +24,9 @@ class PriceListRepository:
 
     async def get_by_id(self, price_list_id: UUID) -> PriceList | None:
         result = await self.session.scalars(
-            select(PriceList).options(selectinload(PriceList.items)).where(PriceList.id == price_list_id)
+            select(PriceList)
+            .options(selectinload(PriceList.items))
+            .where(PriceList.id == price_list_id)
         )
         return result.first()
 

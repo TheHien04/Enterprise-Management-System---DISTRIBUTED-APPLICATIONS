@@ -38,7 +38,9 @@ class BillingSheetItem(Base):
     __tablename__ = "billing_sheet_items"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    billing_sheet_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("billing_sheets.id"))
+    billing_sheet_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("billing_sheets.id")
+    )
     service_code: Mapped[str] = mapped_column(String(32))
     quantity: Mapped[float] = mapped_column(Numeric(18, 2))
     unit_price: Mapped[float] = mapped_column(Numeric(18, 2))
@@ -52,7 +54,9 @@ class BillingAdjustment(Base):
     __tablename__ = "billing_adjustments"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    billing_sheet_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("billing_sheets.id"))
+    billing_sheet_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("billing_sheets.id")
+    )
     adjustment_type: Mapped[str] = mapped_column(String(32))
     service_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
     quantity_delta: Mapped[float] = mapped_column(Numeric(18, 2), default=0)

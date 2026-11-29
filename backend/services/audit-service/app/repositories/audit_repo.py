@@ -22,6 +22,12 @@ class AuditRepository:
         )
         return list(result)
 
+    async def get_by_source_event_id(self, event_id: str) -> AuditLog | None:
+        result = await self.session.scalars(
+            select(AuditLog).where(AuditLog.source_event_id == event_id).limit(1)
+        )
+        return result.first()
+
     async def add(self, audit_log: AuditLog) -> AuditLog:
         self.session.add(audit_log)
         await self.session.flush()

@@ -1,0 +1,183 @@
+/* ── Contract lifecycle ribbon ── */
+
+.status-ribbon {
+  margin: 0 0 20px;
+  padding: 16px 20px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 12px);
+  background:
+    linear-gradient(135deg, rgba(15, 118, 110, 0.06), transparent 42%),
+    var(--surface);
+}
+
+.status-ribbon-head {
+  margin-bottom: 14px;
+}
+
+.status-ribbon-title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--navy-900);
+}
+
+.status-ribbon-sub {
+  margin: 4px 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.status-ribbon-track {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  position: relative;
+}
+
+.status-ribbon-track::before {
+  content: '';
+  position: absolute;
+  top: 14px;
+  left: 12.5%;
+  right: 12.5%;
+  height: 2px;
+  background: var(--divider);
+  z-index: 0;
+}
+
+.status-ribbon-step {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  opacity: 0.45;
+  transition: opacity 0.2s ease;
+}
+
+.status-ribbon-step.done,
+.status-ribbon-step.active {
+  opacity: 1;
+}
+
+.status-ribbon-step.muted {
+  opacity: 0.35;
+}
+
+.status-ribbon-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: var(--surface-elevated, #fff);
+  border: 2px solid var(--border);
+  color: var(--text-muted);
+}
+
+.status-ribbon-step.done .status-ribbon-dot {
+  background: var(--success-bg, #d1fae5);
+  border-color: #059669;
+  color: #065f46;
+}
+
+.status-ribbon-step.active .status-ribbon-dot {
+  background: var(--teal-600, #0f766e);
+  border-color: var(--teal-600, #0f766e);
+  color: #fff;
+  box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.18);
+}
+
+.status-ribbon-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--navy-900);
+  line-height: 1.3;
+}
+
+.status-ribbon-terminal {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+@media (max-width: 640px) {
+  .status-ribbon-track {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 8px;
+  }
+
+  .status-ribbon-track::before {
+    display: none;
+  }
+}
+
+[data-theme="dark"] .status-ribbon {
+  background:
+    linear-gradient(135deg, rgba(45, 212, 191, 0.08), transparent 42%),
+    var(--surface);
+}
+
+[data-theme="dark"] .status-ribbon-step.active .status-ribbon-dot {
+  box-shadow: 0 0 0 4px rgba(45, 212, 191, 0.2);
+}
+
+/* ── Notification list ── */
+
+.notification-item {
+  display: grid;
+  grid-template-columns: 40px 1fr auto;
+  gap: 14px;
+  align-items: start;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--divider);
+}
+
+.notification-item:last-child {
+  border-bottom: none;
+}
+
+.notification-dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.notification-dot.read {
+  background: var(--surface-muted);
+  color: var(--text-muted);
+}
+
+.notification-title {
+  margin: 0 0 4px;
+  font-weight: 600;
+  color: var(--navy-900);
+}
+
+.notification-body {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.notification-meta {
+  margin: 6px 0 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}

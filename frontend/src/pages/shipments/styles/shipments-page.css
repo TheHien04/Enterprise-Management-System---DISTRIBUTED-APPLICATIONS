@@ -1,0 +1,118 @@
+.shipments-page {
+  --shipment-line: var(--border);
+}
+
+.shipments-page .shipment-source-notice,
+.shipments-page .shipment-rule-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  border-radius: var(--radius);
+}
+
+.shipment-source-notice {
+  padding: 13px 16px;
+  margin: -5px 0 17px;
+  color: var(--text-secondary);
+  background: var(--info-bg);
+  border: 1px solid color-mix(in srgb, var(--info) 22%, var(--border));
+}
+
+.shipment-source-notice p,
+.shipment-rule-card p {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.55;
+}
+
+.shipment-source-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  margin-top: 5px;
+  background: var(--info);
+  border-radius: 50%;
+}
+
+.shipment-stats {
+  margin-bottom: 16px;
+}
+
+.shipment-rule-card {
+  align-items: center;
+  padding: 11px 14px;
+  margin-bottom: 18px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+
+.shipment-rule-marker {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  place-items: center;
+  color: var(--warning);
+  background: var(--warning-bg);
+  border-radius: 50%;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.shipment-form-card {
+  margin-bottom: 18px;
+  border-top: 3px solid var(--teal-600);
+}
+
+.shipment-form-card .card-header {
+  margin-bottom: 18px;
+}
+
+.shipment-form,
+.shipment-event-form {
+  display: grid;
+  gap: 18px;
+}
+
+.shipment-form .form-field,
+.shipment-event-form .form-field {
+  min-width: 0;
+  margin: 0;
+}
+
+.shipment-form .form-field label,
+.shipment-event-form .form-field label {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.shipment-form .input,
+.shipment-event-form .input {
+  min-height: 42px;
+}
+
+.shipment-code-input {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+}
+
+.shipment-optional,
+.shipment-event-form .form-field small {
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  font-weight: 400;
+}
+
+.shipment-event-form .form-field small {
+  display: block;
+  margin-top: 5px;
+  line-height: 1.4;
+}
+
+.shipment-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}

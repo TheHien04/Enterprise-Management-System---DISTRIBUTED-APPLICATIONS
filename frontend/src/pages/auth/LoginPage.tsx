@@ -5,23 +5,27 @@ import { useAuth } from '@/context/AuthContext'
 import { useLocale } from '@/context/LocaleContext'
 import { Icons } from '@/components/ui/icons'
 import type { UserRole } from '@/types/auth'
+import { isDemoMode, isOidcConfigured } from '@/config/runtimeConfig'
+import { moveHeroWithPointer, resetHeroPointer } from '@/lib/pointerParallax'
 
-const DEMO_ACCOUNTS: { username: string; role: UserRole; labelKey: 'login.demoSales' | 'login.demoManager' | 'login.demoLegal' | 'login.demoAccounting' | 'login.demoOperations' | 'login.demoDirector' | 'login.demoAdmin' }[] = [
+const DEMO_ACCOUNTS: { username: string; role: UserRole; labelKey: 'login.demoSales' | 'login.demoManager' | 'login.demoLegal' | 'login.demoAccounting' | 'login.demoOperations' | 'login.demoCustomer' | 'login.demoDirector' | 'login.demoAdmin' }[] = [
   { username: 'sale01', role: 'SALES_STAFF', labelKey: 'login.demoSales' },
+  { username: 'sale02', role: 'SALES_STAFF', labelKey: 'login.demoSales' },
   { username: 'manager01', role: 'SALES_MANAGER', labelKey: 'login.demoManager' },
   { username: 'legal01', role: 'LEGAL', labelKey: 'login.demoLegal' },
   { username: 'ops01', role: 'OPERATIONS', labelKey: 'login.demoOperations' },
+  { username: 'customer01', role: 'CUSTOMER', labelKey: 'login.demoCustomer' },
   { username: 'account01', role: 'ACCOUNTING', labelKey: 'login.demoAccounting' },
   { username: 'director01', role: 'DIRECTOR', labelKey: 'login.demoDirector' },
   { username: 'admin01', role: 'ADMIN', labelKey: 'login.demoAdmin' },
 ]
 
 export default function LoginPage() {
-  const { login, isAuthenticated, hasRole } = useAuth()
+  const { login, loginWithOidc, isAuthenticated, hasRole } = useAuth()
   const { t } = useLocale()
   const navigate = useNavigate()
-  const [username, setUsername] = useState('sale01')
-  const [password, setPassword] = useState('sale01')
+  const [username, setUsername] = useState(isDemoMode ? 'sale01' : '')
+  const [password, setPassword] = useState(isDemoMode ? 'sale01' : '')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -36,9 +40,8 @@ export default function LoginPage() {
     setError('')
     try {
       await login(demoUser, demoUser)
-      const roleCheck = (...roles: UserRole[]) => DEMO_ACCOUNTS.find((a) => a.username === demoUser)?.role
-        ? roles.includes(DEMO_ACCOUNTS.find((a) => a.username === demoUser)!.role)
-        : false
+      const account = DEMO_ACCOUNTS.find((item) => item.username === demoUser)
+      const roleCheck = (...roles: UserRole[]) => Boolean(account && roles.includes(account.role))
       navigate(defaultHomePath(roleCheck), { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : t('login.failed'))
@@ -62,9 +65,27 @@ export default function LoginPage() {
     }
   }
 
+  async function handleOidcSignIn() {
+    setLoading(true)
+    setError('')
+    try {
+      await loginWithOidc()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('login.failed'))
+      setLoading(false)
+    }
+  }
+
   return (
     <div className="login-shell">
-      <section className="login-hero">
+      <section
+        className="login-hero"
+        onPointerMove={moveHeroWithPointer}
+        onPointerLeave={resetHeroPointer}
+      >
+        <div className="login-hero-photo" aria-hidden="true">
+          <img src="/images/logistics-port-hero.jpg" alt="" />
+        </div>
         <div className="login-brand">
           <div className="login-brand-mark">
             <div className="login-brand-icon">{Icons.logo}</div>
@@ -73,6 +94,20 @@ export default function LoginPage() {
               <span className="login-brand-tag">{t('login.brandTag')}</span>
             </div>
           </div>
+        </div>
+
+        <div className="login-network-visual" aria-hidden="true">
+          <svg viewBox="0 0 640 440" fill="none" focusable="false">
+            <path className="route-secondary" d="M70 285C145 256 151 163 247 177C330 189 352 306 445 282C506 266 520 190 588 158" />
+            <path className="route-main" d="M58 335C145 321 177 263 247 177C315 94 375 104 435 173C484 230 524 221 600 115" />
+            <path className="route-secondary" d="M247 177C272 265 328 324 402 345C471 364 522 327 588 288" />
+            <circle className="route-node" cx="70" cy="285" r="4" />
+            <circle className="route-hub" cx="247" cy="177" r="5" />
+            <circle className="route-node" cx="435" cy="173" r="4" />
+            <circle className="route-hub" cx="588" cy="158" r="5" />
+            <circle className="route-node" cx="402" cy="345" r="4" />
+            <circle className="route-node" cx="600" cy="115" r="4" />
+          </svg>
         </div>
 
         <div className="login-hero-content">
@@ -90,8 +125,8 @@ export default function LoginPage() {
             <span className="login-stat-label">{t('login.statWorkflow')}</span>
           </div>
           <div>
-            <span className="login-stat-value">100%</span>
-            <span className="login-stat-label">{t('login.statAudit')}</span>
+            <span className="login-stat-value">RBAC</span>
+            <span className="login-stat-label">{t('login.statRbac')}</span>
           </div>
         </div>
       </section>
@@ -103,7 +138,7 @@ export default function LoginPage() {
             <p>{t('login.signInSubtitle')}</p>
           </div>
 
-          <form className="login-form" onSubmit={handleSubmit}>
+          {isDemoMode ? <form className="login-form" onSubmit={handleSubmit}>
             <div className="form-field">
               <label htmlFor="username">{t('form.username')}</label>
               <input
@@ -127,13 +162,18 @@ export default function LoginPage() {
                 autoComplete="current-password"
               />
             </div>
-            {error && <div className="alert alert-error">{error}</div>}
+            {error && <div className="alert alert-error" role="alert">{error}</div>}
             <button className="btn" type="submit" disabled={loading} style={{ width: '100%' }}>
               {loading ? t('common.signingIn') : t('login.submitButton')}
             </button>
-          </form>
+          </form> : isOidcConfigured ? <div className="login-form">
+            {error && <div className="alert alert-error" role="alert">{error}</div>}
+            <button className="btn" type="button" disabled={loading} onClick={handleOidcSignIn} style={{ width: '100%' }}>
+              {loading ? t('common.signingIn') : t('login.oidcButton')}
+            </button>
+          </div> : <div className="alert alert-error" role="alert">{t('login.ssoNotConfigured')}</div>}
 
-          <div className="login-hint">
+          {isDemoMode && <div className="login-hint">
             <strong>{t('login.demoHint')}</strong>
             <p style={{ margin: '8px 0 4px', fontSize: 13 }}>{t('login.demoPasswordHint')}</p>
             <div className="login-demo-grid">
@@ -150,7 +190,7 @@ export default function LoginPage() {
                 </button>
               ))}
             </div>
-          </div>
+          </div>}
         </div>
       </section>
     </div>

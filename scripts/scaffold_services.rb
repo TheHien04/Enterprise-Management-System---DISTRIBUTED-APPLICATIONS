@@ -8,9 +8,9 @@ SERVICES = [
   ['operation-service', 8003, 'operation_db', 'Operation Service', 'Volume records and period locking'],
   ['billing-service', 8004, 'billing_db', 'Billing Service', 'Billing sheets and adjustments'],
   ['workflow-service', 8005, 'workflow_db', 'Workflow Service', 'Configurable approval workflows'],
-  ['notification-service', 8006, 'support_db', 'Notification Service', 'Async notifications'],
-  ['audit-service', 8007, 'support_db', 'Audit Service', 'Immutable audit logs'],
-  ['esign-service', 8008, 'support_db', 'E-Sign Service', 'Digital signing integration']
+  ['notification-service', 8006, 'notification_db', 'Notification Service', 'Async notifications'],
+  ['audit-service', 8007, 'audit_db', 'Audit Service', 'Immutable audit logs'],
+  ['esign-service', 8008, 'esign_db', 'E-Sign Service', 'Digital signing integration']
 ].freeze
 
 def write(path, content)

@@ -1,0 +1,80 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: postgres-role-bootstrap
+  namespace: udpt
+spec:
+  backoffLimit: 10
+  template:
+    metadata:
+      labels:
+        app: postgres-role-bootstrap
+    spec:
+      restartPolicy: OnFailure
+      initContainers:
+        - name: wait-for-postgres
+          image: postgres:16-alpine
+          command: ["/bin/sh", "-ec", "until pg_isready -h postgres -U udpt; do sleep 2; done"]
+      containers:
+        - name: bootstrap
+          image: postgres:16-alpine
+          command: ["/bin/sh", "/scripts/bootstrap-databases.sh"]
+          env:
+            - name: PGHOST
+              value: postgres
+            - name: POSTGRES_USER
+              value: udpt
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: POSTGRES_PASSWORD
+            - name: CONTRACT_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: CONTRACT_DB_PASSWORD
+            - name: PRICING_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: PRICING_DB_PASSWORD
+            - name: OPERATION_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: OPERATION_DB_PASSWORD
+            - name: BILLING_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: BILLING_DB_PASSWORD
+            - name: WORKFLOW_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: WORKFLOW_DB_PASSWORD
+            - name: NOTIFICATION_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: NOTIFICATION_DB_PASSWORD
+            - name: AUDIT_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: AUDIT_DB_PASSWORD
+            - name: ESIGN_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: ESIGN_DB_PASSWORD
+          volumeMounts:
+            - name: bootstrap-script
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        - name: bootstrap-script
+          configMap:
+            name: postgres-bootstrap-script
+            defaultMode: 0555

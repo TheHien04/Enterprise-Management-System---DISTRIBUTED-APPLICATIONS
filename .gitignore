@@ -43,3 +43,5 @@ Thumbs.db
 
 # Local submission packages (do not push)
 *.zip
+!data/raw/unlocode_2025-1.zip
+.backups/

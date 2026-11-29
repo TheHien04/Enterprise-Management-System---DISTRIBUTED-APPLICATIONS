@@ -3,12 +3,15 @@ import { Link } from 'react-router-dom'
 import { contractsApi } from '@/api/modules'
 import { useAsync } from '@/hooks/useAsync'
 import { useToast } from '@/context/ToastContext'
+import { useAuth } from '@/context/AuthContext'
 import { useLocale } from '@/context/LocaleContext'
-import { PageHeader, StatusBadge, TableSkeleton } from '@/components/ui'
+import { PageCreateToggle, PageHeader, StatusBadge, TableSkeleton } from '@/components/ui'
 import DataTable, { type DataTableColumn } from '@/components/ui/DataTable'
 import type { Appendix, Contract } from '@/types/domain'
 
 export default function AppendicesPage() {
+  const { hasRole } = useAuth()
+  const canManageAppendices = hasRole('SALES_STAFF', 'SALES_MANAGER', 'ADMIN')
   const { showToast } = useToast()
   const { t } = useLocale()
   const contracts = useAsync(async () => (await contractsApi.list()).data, [])
@@ -29,6 +32,7 @@ export default function AppendicesPage() {
   })
   const [saving, setSaving] = useState(false)
   const [submitting, setSubmitting] = useState<string | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
 
   const contractMap = useMemo(
     () => Object.fromEntries((contracts.data ?? []).map((c: Contract) => [c.id, c])),
@@ -43,7 +47,7 @@ export default function AppendicesPage() {
     event.preventDefault()
     const contractId = form.contract_id || selectedContractId
     if (!contractId) {
-      showToast('error', 'Select contract', 'Choose a contract for the appendix')
+      showToast('error', t('toast.selectContract'), t('toast.selectContractDesc'))
       return
     }
     setSaving(true)
@@ -62,6 +66,7 @@ export default function AppendicesPage() {
         change_summary: '',
       }))
       setSelectedContractId(contractId)
+      setCreateOpen(false)
       await appendices.reload()
     } catch (err) {
       showToast('error', t('toast.createFailed'), err instanceof Error ? err.message : t('error.unknown'))
@@ -99,7 +104,7 @@ export default function AppendicesPage() {
       key: 'actions',
       header: 'Actions',
       render: (r) =>
-        r.status === 'DRAFT' ? (
+        canManageAppendices && r.status === 'DRAFT' ? (
           <button className="btn btn-sm" disabled={submitting === r.id} onClick={() => submitAppendix(r)}>
             {submitting === r.id ? '…' : t('common.submit')}
           </button>
@@ -113,16 +118,25 @@ export default function AppendicesPage() {
         eyebrow="UC-03 · Contract amendments"
         title={t('page.appendices.title')}
         subtitle={t('page.appendices.subtitle')}
+        actions={canManageAppendices && (
+          <PageCreateToggle
+            open={createOpen}
+            panelId="appendix-create-panel"
+            openLabel={t('card.newAppendix')}
+            closeLabel={t('common.cancel')}
+            onToggle={() => setCreateOpen((open) => !open)}
+          />
+        )}
       />
 
-      <div className="card" style={{ marginBottom: 20 }}>
+      {canManageAppendices && <section className="card create-record-panel" id="appendix-create-panel" hidden={!createOpen} aria-labelledby="appendix-create-title">
         <div className="card-header">
           <div>
-            <h3 className="card-title">New appendix</h3>
+            <h2 className="card-title" id="appendix-create-title">{t('card.newAppendix')}</h2>
             <p className="card-subtitle">Amend an active contract with a tracked change summary</p>
           </div>
         </div>
-        <form className="form-grid" style={{ maxWidth: 560 }} onSubmit={onCreate}>
+        <form className="form-grid create-record-form appendix-create-form" onSubmit={onCreate}>
           <div className="form-field">
             <label htmlFor="ap-contract">Contract</label>
             <select
@@ -168,7 +182,7 @@ export default function AppendicesPage() {
             <button className="btn" type="submit" disabled={saving}>{saving ? 'Creating…' : t('common.create')}</button>
           </div>
         </form>
-      </div>
+      </section>}
 
       <div className="card">
         <div className="card-header">

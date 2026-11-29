@@ -1,0 +1,87 @@
+.shipment-page .btn:focus-visible,
+.shipment-page .shipment-filter:focus-visible,
+.shipment-page .shipment-reference-button:focus-visible,
+.shipment-page .shipment-open-button:focus-visible,
+.shipment-page .shipment-close-button:focus-visible {
+  outline: 2px solid var(--teal-600);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 1180px) {
+  .shipment-workspace-selected {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shipment-detail-card {
+    position: static;
+  }
+}
+
+@media (max-width: 760px) {
+  .shipment-list-header {
+    align-items: stretch;
+    flex-direction: column;
+    padding: 16px 15px 12px;
+  }
+
+  .shipment-search {
+    width: 100%;
+  }
+
+  .shipment-filter-row {
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .shipment-table th:first-child,
+  .shipment-table td:first-child {
+    padding-left: 14px;
+  }
+
+  .shipment-detail-card {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 560px) {
+  .shipment-form .form-grid-2,
+  .shipment-event-form .form-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shipment-event-description {
+    grid-column: auto;
+  }
+
+  .shipment-form-actions > .btn {
+    flex: 1;
+  }
+
+  .shipment-timeline-heading {
+    align-items: flex-start;
+  }
+
+  .shipment-timeline-heading > div {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shipment-filter,
+  .shipment-table tbody tr {
+    transition: none;
+  }
+}

@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Response, status
+from udpt_common.kafka_events import get_domain_consumer_metrics
 from udpt_common.kafka_health import check_kafka
 
 from app.core.config import settings
@@ -15,6 +16,7 @@ async def health_check():
         "service": settings.service_name,
         "title": settings.service_title,
         "kafka": kafka,
+        "consumer": get_domain_consumer_metrics("audit-service"),
     }
 
 
@@ -28,4 +30,5 @@ async def readiness_check(response: Response):
         "status": "ready" if ready else "not_ready",
         "service": settings.service_name,
         "kafka": kafka,
+        "consumer": get_domain_consumer_metrics("audit-service"),
     }

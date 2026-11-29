@@ -1,0 +1,262 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: udpt-app-config
+  namespace: udpt
+data:
+  workflow_definitions.json: |
+    [
+      {
+        "document_type": "CONTRACT",
+        "name": "Standard Contract Approval Flow",
+        "description": "Sales submitter → independent Sales Staff reviewer → Sales Manager → Legal → Accounting → Director",
+        "steps": [
+          { "step_num": 1, "step_name": "Sales Staff Review", "assignee_role": "SALES_STAFF", "required": true },
+          { "step_num": 2, "step_name": "Sales Manager Approval", "assignee_role": "SALES_MANAGER", "required": true },
+          { "step_num": 3, "step_name": "Legal Review", "assignee_role": "LEGAL", "required": true },
+          { "step_num": 4, "step_name": "Accounting Review", "assignee_role": "ACCOUNTING", "required": true },
+          { "step_num": 5, "step_name": "Director Approval", "assignee_role": "DIRECTOR", "required": true }
+        ]
+      },
+      {
+        "document_type": "APPENDIX",
+        "name": "Contract Appendix Approval Flow",
+        "description": "Same as contract or configurable separately",
+        "steps": [
+          { "step_num": 1, "step_name": "Sales Manager Approval", "assignee_role": "SALES_MANAGER", "required": true },
+          { "step_num": 2, "step_name": "Legal Review", "assignee_role": "LEGAL", "required": true },
+          { "step_num": 3, "step_name": "Director Approval", "assignee_role": "DIRECTOR", "required": true }
+        ]
+      },
+      {
+        "document_type": "PRICE_LIST",
+        "name": "Price List Approval Flow",
+        "steps": [
+          { "step_num": 1, "step_name": "Sales Manager Approval", "assignee_role": "SALES_MANAGER", "required": true },
+          { "step_num": 2, "step_name": "Director Approval", "assignee_role": "DIRECTOR", "required": true }
+        ]
+      },
+      {
+        "document_type": "BILLING_SHEET",
+        "name": "Billing Sheet Approval Flow",
+        "steps": [
+          { "step_num": 1, "step_name": "Accounting Review", "assignee_role": "ACCOUNTING", "required": true },
+          { "step_num": 2, "step_name": "Director Approval", "assignee_role": "DIRECTOR", "required": true }
+        ]
+      }
+    ]
+  state_machines.json: |
+    {
+      "contract": {
+        "states": ["DRAFT", "SUBMITTED", "UNDER_REVIEW", "APPROVED", "ACTIVE", "EXPIRED", "REJECTED", "REVISION_REQUESTED", "CANCELLED"],
+        "transitions": {
+          "DRAFT": ["SUBMITTED", "CANCELLED"],
+          "SUBMITTED": ["UNDER_REVIEW", "CANCELLED"],
+          "UNDER_REVIEW": ["APPROVED", "REJECTED", "REVISION_REQUESTED"],
+          "REVISION_REQUESTED": ["DRAFT"],
+          "APPROVED": ["ACTIVE"],
+          "ACTIVE": ["EXPIRED", "CANCELLED"],
+          "REJECTED": ["REVISION_REQUESTED"]
+        },
+        "editable_states": ["DRAFT", "REVISION_REQUESTED"],
+        "rules": ["CTR-01", "CTR-02", "CTR-03", "CTR-04", "CTR-05", "CTR-06", "CTR-07"]
+      },
+      "appendix": {
+        "states": ["DRAFT", "SUBMITTED", "UNDER_REVIEW", "APPROVED", "EFFECTIVE", "REJECTED", "REVISION_REQUESTED"],
+        "transitions": {
+          "DRAFT": ["SUBMITTED"],
+          "SUBMITTED": ["UNDER_REVIEW"],
+          "UNDER_REVIEW": ["APPROVED", "REJECTED", "REVISION_REQUESTED"],
+          "REVISION_REQUESTED": ["DRAFT"],
+          "APPROVED": ["EFFECTIVE"],
+          "REJECTED": ["DRAFT"]
+        },
+        "editable_states": ["DRAFT", "REVISION_REQUESTED"],
+        "rules": ["APP-01", "APP-02", "APP-03", "APP-04"]
+      },
+      "price_list": {
+        "states": ["DRAFT", "SUBMITTED", "APPROVED", "EFFECTIVE", "SUPERSEDED", "EXPIRED", "REJECTED"],
+        "transitions": {
+          "DRAFT": ["SUBMITTED"],
+          "SUBMITTED": ["APPROVED", "REJECTED"],
+          "REJECTED": ["DRAFT"],
+          "APPROVED": ["EFFECTIVE"],
+          "EFFECTIVE": ["SUPERSEDED", "EXPIRED"]
+        },
+        "editable_states": ["DRAFT", "REJECTED"],
+        "rules": ["PRC-01", "PRC-02", "PRC-03", "PRC-04", "PRC-05", "PRC-06"]
+      },
+      "volume_period": {
+        "states": ["OPEN", "RECONCILED", "LOCKED"],
+        "transitions": {
+          "OPEN": ["RECONCILED"],
+          "RECONCILED": ["LOCKED"]
+        },
+        "rules": ["VOL-01", "VOL-02", "VOL-03", "VOL-04"]
+      },
+      "billing_sheet": {
+        "approval_status": {
+          "states": ["DRAFT", "CALCULATED", "RECONCILED", "SUBMITTED", "APPROVED", "REJECTED", "REVISION_REQUESTED"],
+          "transitions": {
+            "DRAFT": ["CALCULATED"],
+            "CALCULATED": ["RECONCILED"],
+            "RECONCILED": ["SUBMITTED"],
+            "SUBMITTED": ["APPROVED", "REJECTED", "REVISION_REQUESTED"],
+            "APPROVED": ["REVISION_REQUESTED"],
+            "REVISION_REQUESTED": ["RECONCILED"]
+          }
+        },
+        "signing_status": {
+          "states": ["NONE", "PENDING_SEND", "SIGNING", "SIGNED", "FAILED", "CANCELLED"],
+          "transitions": {
+            "NONE": ["PENDING_SEND"],
+            "PENDING_SEND": ["SIGNING"],
+            "SIGNING": ["SIGNED", "FAILED", "CANCELLED"],
+            "FAILED": ["PENDING_SEND"],
+            "CANCELLED": ["PENDING_SEND"]
+          }
+        },
+        "issuance_status": {
+          "states": ["DRAFT", "ISSUED"],
+          "transitions": {
+            "DRAFT": ["ISSUED"]
+          }
+        },
+        "rules": ["PAY-01", "PAY-02", "PAY-03", "PAY-04", "PAY-05", "PAY-06", "PAY-07"]
+      },
+      "billing_adjustment": {
+        "states": ["DRAFT", "APPLIED", "REVERSED"],
+        "transitions": {
+          "DRAFT": ["APPLIED"],
+          "APPLIED": ["REVERSED"]
+        },
+        "editable_states": ["DRAFT"],
+        "rules": ["PAY-05", "PAY-04"]
+      }
+    }
+  seed_data.json: |
+    {
+      "users": [
+        { "username": "sale01", "role": "SALES_STAFF", "department": "Sales", "full_name": "Sales Staff 01" },
+        { "username": "sale02", "role": "SALES_STAFF", "department": "Sales", "full_name": "Sales Staff 02" },
+        { "username": "manager01", "role": "SALES_MANAGER", "department": "Sales", "full_name": "Sales Manager 01" },
+        { "username": "legal01", "role": "LEGAL", "department": "Legal", "full_name": "Legal Staff 01" },
+        { "username": "account01", "role": "ACCOUNTING", "department": "Accounting", "full_name": "Accountant 01" },
+        { "username": "director01", "role": "DIRECTOR", "department": "Executive", "full_name": "Director 01" },
+        { "username": "ops01", "role": "OPERATIONS", "department": "Operations", "full_name": "Operations Staff 01" },
+        { "username": "admin01", "role": "ADMIN", "department": "Administration", "full_name": "System Admin" }
+      ],
+      "customers": [
+        { "code": "KH0001", "name": "Northstar Freight Systems", "tax_code": null, "type": "Logistics", "status": "ACTIVE" },
+        { "code": "KH0002", "name": "Bluewave Consumer Goods", "tax_code": null, "type": "FMCG", "status": "ACTIVE" },
+        { "code": "KH0003", "name": "Mekong Gateway Logistics", "tax_code": null, "type": "Logistics", "status": "ACTIVE" },
+        { "code": "KH0004", "name": "Orchid Retail Distribution", "tax_code": null, "type": "FMCG", "status": "ACTIVE" },
+        { "code": "KH0005", "name": "Eastgate Industrial Components", "tax_code": null, "type": "Manufacturing", "status": "ACTIVE" }
+      ],
+      "data_provenance": {
+        "locations": "UNECE/UN-CEFACT UN/LOCODE release 2025-1, adapted from the CC BY 4.0 source archive.",
+        "operational_records": "Synthetic course-demo data. Customer identities, tax identifiers, contracts, prices, volumes, and billing examples are fictional and do not represent real business relationships."
+      },
+      "services": [
+        { "code": "DV001", "name": "20 ft container handling", "unit": "Container" },
+        { "code": "DV002", "name": "40 ft container handling", "unit": "Container" },
+        { "code": "DV003", "name": "Warehouse storage", "unit": "Day" },
+        { "code": "DV004", "name": "Domestic transportation", "unit": "Trip" },
+        { "code": "DV005", "name": "Cargo inspection and counting", "unit": "Shipment" },
+        { "code": "DV006", "name": "Container lifting", "unit": "Lift" }
+      ],
+      "contracts": [
+        { "code": "HD2026001", "customer_code": "KH0001", "title": "Logistics Services Agreement HD2026001", "effective_from": "2026-07-01", "effective_to": "2026-12-31", "total_value": 12000000000 },
+        { "code": "HD2026002", "customer_code": "KH0002", "title": "Logistics Services Agreement HD2026002", "effective_from": "2026-08-01", "effective_to": "2027-07-31", "total_value": 8000000000 },
+        { "code": "HD2026003", "customer_code": "KH0005", "title": "Logistics Services Agreement HD2026003", "effective_from": "2026-07-01", "effective_to": "2027-06-30", "total_value": 25000000000 }
+      ],
+      "appendix": {
+        "contract_code": "HD2026001",
+        "title": "Warehouse Storage Rate Adjustment",
+        "change_summary": "Adjust the warehouse storage unit rate under appendix PL001.",
+        "field_name": "warehouse_unit_price",
+        "before_value": 120000,
+        "after_value": 150000,
+        "effective_date": "2026-10-01"
+      },
+      "price_lists": {
+        "v1": {
+          "contract_code": "HD2026001",
+          "version": "v1",
+          "effective_from": "2026-07-01",
+          "effective_to": "2026-09-30",
+          "items": [
+            { "service_code": "DV001", "unit_price": 350000 },
+            { "service_code": "DV002", "unit_price": 550000 },
+            { "service_code": "DV003", "unit_price": 120000 },
+            { "service_code": "DV004", "unit_price": 2500000 }
+          ]
+        },
+        "v2": {
+          "contract_code": "HD2026001",
+          "version": "v2",
+          "effective_from": "2026-10-01",
+          "effective_to": "2026-12-31",
+          "items": [
+            { "service_code": "DV001", "unit_price": 350000 },
+            { "service_code": "DV002", "unit_price": 550000 },
+            { "service_code": "DV003", "unit_price": 150000 },
+            { "service_code": "DV004", "unit_price": 2500000 }
+          ]
+        }
+      },
+      "contract_service_prices": [
+        { "contract_code": "HD2026001", "service_code": "DV005", "unit_price": 80000, "note": "Declared cargo inspection fee; excluded from main price list sections A.5 and A.6." }
+      ],
+      "volumes_aug_2026": {
+        "contract_code": "HD2026001",
+        "period": "2026-08",
+        "records": [
+          { "date": "2026-08-02", "service_code": "DV001", "quantity": 12, "location_code": "VNSGN" },
+          { "date": "2026-08-05", "service_code": "DV001", "quantity": 8, "location_code": "VNCMT" },
+          { "date": "2026-08-07", "service_code": "DV002", "quantity": 10, "location_code": "VNCMT" },
+          { "date": "2026-08-09", "service_code": "DV003", "quantity": 95, "location_code": "VNSGN" },
+          { "date": "2026-08-18", "service_code": "DV003", "quantity": 80, "location_code": "VNSGN" },
+          { "date": "2026-08-20", "service_code": "DV004", "quantity": 6, "origin_location_code": "VNSGN", "destination_location_code": "VNHPH" },
+          { "date": "2026-08-28", "service_code": "DV005", "quantity": 25, "location_code": "VNSGN" }
+        ]
+      },
+      "volumes_sep_2026": {
+        "contract_code": "HD2026001",
+        "period": "2026-09",
+        "records": [
+          { "date": "2026-09-03", "service_code": "DV001", "quantity": 10, "location_code": "VNCMT" },
+          { "date": "2026-09-10", "service_code": "DV002", "quantity": 8, "location_code": "VNCMT" },
+          { "date": "2026-09-12", "service_code": "DV003", "quantity": 120, "location_code": "VNSGN" },
+          { "date": "2026-09-20", "service_code": "DV004", "quantity": 5, "origin_location_code": "VNCMT", "destination_location_code": "VNDAD" },
+          { "date": "2026-09-25", "service_code": "DV005", "quantity": 18, "location_code": "VNSGN" }
+        ]
+      },
+      "billing_aug_2026": {
+        "contract_code": "HD2026001",
+        "period": "2026-08",
+        "tax_rate": 0,
+        "items": [
+          { "service_code": "DV001", "quantity": 20, "unit_price": 350000, "amount": 7000000 },
+          { "service_code": "DV002", "quantity": 10, "unit_price": 550000, "amount": 5500000 },
+          { "service_code": "DV003", "quantity": 175, "unit_price": 120000, "amount": 21000000 },
+          { "service_code": "DV004", "quantity": 6, "unit_price": 2500000, "amount": 15000000 },
+          { "service_code": "DV005", "quantity": 25, "unit_price": 80000, "amount": 2000000 }
+        ],
+        "total_before_tax": 50500000
+      },
+      "test_scenarios": [
+        { "id": "SC-01", "rule": "CTR-02", "action": "Submit contract without attachment", "expected": "HTTP 422" },
+        { "id": "SC-02", "rule": "PRC-03", "action": "Create overlapping price list", "expected": "HTTP 409" },
+        { "id": "SC-03", "rule": "PAY-01", "action": "Create billing for expired contract", "expected": "HTTP 422" },
+        { "id": "SC-04", "rule": "PAY-03", "action": "Update price list after billing issued", "expected": "snapshot_unit_price unchanged" },
+        { "id": "SC-05", "rule": "Race condition", "action": "Concurrent approve same step", "expected": "1 success, 1 HTTP 409" },
+        { "id": "SC-06", "rule": "PAY-07", "action": "E-sign callback FAILED", "expected": "signing_status=FAILED, retry allowed" },
+        { "id": "SC-07", "rule": "APR-07", "action": "Submit a contract while the notification service is unavailable, then restore it", "expected": "Business submit succeeds during outage; the Kafka event creates its notification after recovery" },
+        { "id": "SC-08", "rule": "APR-01", "action": "Wrong assignee approves", "expected": "HTTP 403" },
+        { "id": "SC-09", "rule": "Double submit", "action": "Submit twice with same idempotency key", "expected": "1 workflow instance" },
+        { "id": "SC-10", "rule": "APP-02", "action": "Bill Sep/2026 with appendix effective Oct/2026", "expected": "Uses old price 120000 for warehouse" },
+        { "id": "SC-11", "rule": "RBAC-01", "action": "Check role-specific reads, writes, private-feed ownership, and internal route boundaries", "expected": "Allowed reads succeed; unauthorized writes and cross-user reads return HTTP 403" },
+        { "id": "SC-12", "rule": "DATA-LOC-01", "action": "Search UN/LOCODE locations, reject unapproved codes and validate transport routes", "expected": "Approved references are searchable; incomplete or unapproved transport locations return HTTP 422" }
+      ]
+    }

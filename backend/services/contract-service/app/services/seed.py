@@ -9,6 +9,14 @@ from app.repositories.customer_repo import (
     CustomerRepository,
 )
 
+LEGACY_DEMO_CUSTOMERS = {
+    ("KH0001", "Samsung Electronics HCMC", "0312345678"): "Northstar Freight Systems",
+    ("KH0002", "Vinamilk", "0300588569"): "Bluewave Consumer Goods",
+    ("KH0003", "Thaco Logistics", "4000123456"): "Mekong Gateway Logistics",
+    ("KH0004", "Nestle Viet Nam", "0302012345"): "Orchid Retail Distribution",
+    ("KH0005", "Intel Products Vietnam", "0309876543"): "Eastgate Industrial Components",
+}
+
 
 async def seed_demo_data(session):
     customer_repo = CustomerRepository(session)
@@ -16,7 +24,17 @@ async def seed_demo_data(session):
     appendix_repo = AppendixRepository(session)
     seed = load_json_config("seed_data.json")
 
-    if not await customer_repo.list_all():
+    existing_customers = await customer_repo.list_all()
+    for customer in existing_customers:
+        legacy_name = LEGACY_DEMO_CUSTOMERS.get(
+            (customer.code, customer.name, customer.tax_code or "")
+        )
+        if legacy_name:
+            # Exact match to the old synthetic fixture only; do not rewrite customer-owned data.
+            customer.name = legacy_name
+            customer.tax_code = None
+
+    if not existing_customers:
         for item in seed.get("customers", []):
             await customer_repo.add(
                 Customer(
@@ -32,6 +50,9 @@ async def seed_demo_data(session):
     for item in seed.get("contracts", []):
         existing = await contract_repo.get_by_code(item["code"])
         if existing:
+            legacy_title = f"Hop dong {item['code']}"
+            if existing.title == legacy_title:
+                existing.title = item.get("title", f"Logistics Services Agreement {item['code']}")
             if item["code"] == "HD2026001":
                 existing.status = "ACTIVE"
             continue
@@ -43,7 +64,7 @@ async def seed_demo_data(session):
             Contract(
                 code=item["code"],
                 customer_id=customer.id,
-                title=f"Hop dong {item['code']}",
+                title=item.get("title", f"Logistics Services Agreement {item['code']}"),
                 effective_from=date.fromisoformat(item["effective_from"]),
                 effective_to=date.fromisoformat(item["effective_to"]),
                 total_value=item.get("total_value", 0),
@@ -56,13 +77,30 @@ async def seed_demo_data(session):
         contract = await contract_repo.get_by_code(appendix_seed["contract_code"])
         if contract:
             appendices = await appendix_repo.list_by_contract(contract.id)
-            if not any(a.code == "PL001" for a in appendices):
+            existing_appendix = next((a for a in appendices if a.code == "PL001"), None)
+            if existing_appendix:
+                if existing_appendix.title == "Phu luc dieu chinh gia luu kho":
+                    existing_appendix.title = appendix_seed.get(
+                        "title", "Warehouse Storage Rate Adjustment"
+                    )
+                if (
+                    existing_appendix.change_summary
+                    == "Dieu chinh don gia luu kho theo phu luc PL001"
+                ):
+                    existing_appendix.change_summary = appendix_seed.get(
+                        "change_summary",
+                        "Adjust the warehouse storage unit rate under appendix PL001.",
+                    )
+            else:
                 await appendix_repo.add(
                     ContractAppendix(
                         code="PL001",
                         contract_id=contract.id,
-                        title="Phu luc dieu chinh gia luu kho",
-                        change_summary="Dieu chinh don gia luu kho theo phu luc PL001",
+                        title=appendix_seed.get("title", "Warehouse Storage Rate Adjustment"),
+                        change_summary=appendix_seed.get(
+                            "change_summary",
+                            "Adjust the warehouse storage unit rate under appendix PL001.",
+                        ),
                         effective_date=date.fromisoformat(appendix_seed["effective_date"]),
                         status="EFFECTIVE",
                         field_name=appendix_seed.get("field_name"),

@@ -7,6 +7,8 @@ import { DetailSkeleton, EmptyState, PageHeader, StatusBadge } from '@/component
 import ActivityTimeline from '@/components/ui/ActivityTimeline'
 import WorkflowTimeline from '@/components/ui/WorkflowTimeline'
 import { Icons } from '@/components/ui/icons'
+import ServiceLabel from '@/components/logistics/ServiceLabel'
+import useServiceCatalog from '@/hooks/useServiceCatalog'
 import { formatNumber } from '@/i18n/helpers'
 import { interpolate } from '@/i18n/messages'
 import { trackRecentEntity } from '@/lib/recentEntities'
@@ -40,7 +42,7 @@ function billingWizardStepIndex(sheet: BillingSheet): number {
   return approvalIndex[sheet.approval_status] ?? 0
 }
 
-function downloadCsv(detail: BillingSheet, locale: 'en' | 'vi') {
+function downloadCsv(detail: BillingSheet, locale: 'en', services: Map<string, { code: string; name: string; unit: string; id: string }>) {
   const rows = [
     ['Contract', detail.contract_code],
     ['Period', detail.period],
@@ -49,14 +51,19 @@ function downloadCsv(detail: BillingSheet, locale: 'en' | 'vi') {
     ['Tax', String(detail.tax_amount)],
     ['Total', String(detail.total)],
     [],
-    ['Service', 'Qty', 'Unit price', 'Snapshot price', 'Amount'],
-    ...(detail.items ?? []).map((item) => [
-      item.service_code,
-      String(item.quantity),
-      String(item.unit_price),
-      String(item.snapshot_unit_price),
-      String(item.amount),
-    ]),
+    ['Service', 'Service code', 'Unit', 'Quantity', 'Unit price (VND)', 'Price snapshot (VND)', 'Amount (VND)'],
+    ...(detail.items ?? []).map((item) => {
+      const service = services.get(item.service_code)
+      return [
+        service?.name ?? item.service_code,
+        item.service_code,
+        service?.unit ?? '',
+        String(item.quantity),
+        String(item.unit_price),
+        String(item.snapshot_unit_price),
+        String(item.amount),
+      ]
+    }),
   ]
   const csv = rows.map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\n')
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
@@ -72,6 +79,7 @@ export default function BillingDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { t, locale } = useLocale()
+  const { byCode: serviceByCode } = useServiceCatalog()
 
   const sheet = useAsync(async () => (await billingApi.get(id!)).data, [id])
   const adjustments = useAsync(async () => {
@@ -126,7 +134,7 @@ export default function BillingDetailPage() {
         subtitle={t('page.billingDetail.subtitle')}
         actions={
           <div className="page-actions-row no-print">
-            <button type="button" className="btn btn-secondary" onClick={() => downloadCsv(detail, locale)}>
+            <button type="button" className="btn btn-secondary" onClick={() => downloadCsv(detail, locale, serviceByCode)}>
               {t('billing.exportCsv')}
             </button>
             <button type="button" className="btn" onClick={() => window.print()}>
@@ -191,15 +199,15 @@ export default function BillingDetailPage() {
                 <tr>
                   <th>{t('col.service')}</th>
                   <th>{t('col.qty')}</th>
-                  <th>{t('col.unitPrice')}</th>
-                  <th>{t('col.snapshotPrice')}</th>
-                  <th>{t('col.amount')}</th>
+                  <th>{t('col.unitPrice')} ({t('billing.currency')})</th>
+                  <th>{t('col.snapshotPrice')} ({t('billing.currency')})</th>
+                  <th>{t('col.amount')} ({t('billing.currency')})</th>
                 </tr>
               </thead>
               <tbody>
                 {detail.items.map((item) => (
                   <tr key={item.id}>
-                    <td className="cell-mono">{item.service_code}</td>
+                    <td><ServiceLabel code={item.service_code} services={serviceByCode} /></td>
                     <td>{item.quantity}</td>
                     <td>{formatNumber(item.unit_price, locale)}</td>
                     <td>{formatNumber(item.snapshot_unit_price, locale)}</td>

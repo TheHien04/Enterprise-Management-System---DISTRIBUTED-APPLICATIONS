@@ -6,6 +6,7 @@ export type UserRole =
   | 'OPERATIONS'
   | 'DIRECTOR'
   | 'ADMIN'
+  | 'CUSTOMER'
 
 export interface AuthUser {
   username: string
@@ -19,4 +20,11 @@ export interface LoginResponse {
   username: string
   roles: UserRole[]
   full_name: string
+}
+
+export interface AuthSessionResponse {
+  username: string
+  roles: UserRole[]
+  full_name: string
+  subject: string
 }

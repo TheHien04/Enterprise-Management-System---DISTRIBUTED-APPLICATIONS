@@ -1,34 +1,25 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react'
 import { messages, type Locale, type MessageKey } from '@/i18n/messages'
 
 interface LocaleContextValue {
   locale: Locale
-  setLocale: (locale: Locale) => void
   t: (key: MessageKey) => string
 }
 
 const LocaleContext = createContext<LocaleContextValue | undefined>(undefined)
-const STORAGE_KEY = 'udpt_locale'
-
-function loadLocale(): Locale {
-  const stored = localStorage.getItem(STORAGE_KEY)
-  if (stored === 'en') return 'en'
-  return 'vi'
-}
 
 export function LocaleProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>(loadLocale)
+  const locale: Locale = 'en'
 
-  const setLocale = (next: Locale) => {
-    localStorage.setItem(STORAGE_KEY, next)
-    setLocaleState(next)
-  }
+  useEffect(() => {
+    document.documentElement.lang = 'en'
+    localStorage.setItem('udpt_locale', 'en')
+  }, [])
 
   const value = useMemo<LocaleContextValue>(() => ({
     locale,
-    setLocale,
-    t: (key) => messages[locale][key] ?? messages.en[key],
-  }), [locale])
+    t: (key) => messages.en[key],
+  }), [])
 
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>
 }

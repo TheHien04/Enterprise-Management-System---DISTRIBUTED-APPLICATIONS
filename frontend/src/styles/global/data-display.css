@@ -1,0 +1,247 @@
+/* ── Tables ── */
+
+.table-wrap {
+  overflow-x: auto;
+  margin: 0 -4px;
+  padding: 0 4px;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.data-table thead th {
+  padding: 10px 14px;
+  text-align: left;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  background: var(--surface-muted);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.data-table-dense thead th {
+  padding: 7px 12px;
+}
+
+.data-table-dense tbody td {
+  padding: 9px 12px;
+  font-size: 0.875rem;
+}
+
+.data-table thead th:first-child {
+  border-radius: var(--radius-sm) 0 0 0;
+}
+
+.data-table thead th:last-child {
+  border-radius: 0 var(--radius-sm) 0 0;
+}
+
+.data-table tbody td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--divider);
+  color: var(--text);
+  vertical-align: middle;
+}
+
+.data-table tbody tr {
+  transition: background var(--transition);
+}
+
+.data-table tbody tr:hover {
+  background: rgba(0, 122, 140, 0.035);
+}
+
+.data-table tbody tr:focus-within {
+  background: rgba(0, 122, 140, 0.05);
+}
+
+.data-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.data-table .cell-mono {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--navy-800);
+}
+
+.data-table .cell-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ── Status badges ── */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--radius-xs);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.badge::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.85;
+}
+
+.badge-success {
+  background: var(--success-bg);
+  color: #047857;
+  border-color: rgba(13, 148, 136, 0.18);
+}
+
+.badge-warning {
+  background: var(--warning-bg);
+  color: #b45309;
+  border-color: rgba(217, 119, 6, 0.2);
+}
+
+.badge-danger {
+  background: var(--danger-bg);
+  color: #b91c1c;
+  border-color: rgba(220, 38, 38, 0.18);
+}
+
+.badge-info {
+  background: var(--info-bg);
+  color: #0369a1;
+  border-color: rgba(2, 132, 199, 0.18);
+}
+
+.badge-neutral {
+  background: #f1f5f9;
+  color: #475569;
+  border-color: rgba(100, 116, 139, 0.14);
+}
+
+.badge-primary {
+  background: var(--primary-soft);
+  color: var(--teal-600);
+  border-color: rgba(0, 122, 140, 0.18);
+}
+
+/* ── Empty & loading ── */
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 52px 24px;
+  text-align: center;
+}
+
+.empty-state-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, var(--surface-muted), rgba(0, 122, 140, 0.06));
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.empty-state-title {
+  margin: 0 0 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--navy-900);
+}
+
+.empty-state-text {
+  margin: 0;
+  max-width: 360px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.loading-state {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 24px;
+  color: var(--text-muted);
+}
+
+.spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--border);
+  border-top-color: var(--teal-600);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Timeline / checklist ── */
+
+.flow-steps {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flow-step {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--divider);
+}
+
+.flow-step:last-child {
+  border-bottom: none;
+}
+
+.flow-step-num {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--teal-600);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.flow-step-title {
+  margin: 0 0 4px;
+  font-weight: 600;
+  color: var(--navy-900);
+}
+
+.flow-step-desc {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}

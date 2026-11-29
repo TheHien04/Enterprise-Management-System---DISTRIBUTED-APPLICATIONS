@@ -1,0 +1,26 @@
+.shipment-carrier-ready .shipment-source-dot { background: var(--teal-600); }
+
+.shipment-carrier-sync,
+.shipment-customer-access {
+  display: grid;
+  gap: 10px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--divider);
+}
+
+.shipment-carrier-sync p,
+.shipment-customer-access p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  line-height: 1.5;
+}
+
+.shipment-carrier-sync .btn,
+.shipment-customer-access .btn { justify-self: start; }
+
+.shipment-customer-access h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.78rem;
+}

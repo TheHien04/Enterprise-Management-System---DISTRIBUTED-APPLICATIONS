@@ -32,14 +32,18 @@ class PriceList(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
-    items: Mapped[list["PriceListItem"]] = relationship(back_populates="price_list", cascade="all, delete-orphan")
+    items: Mapped[list["PriceListItem"]] = relationship(
+        back_populates="price_list", cascade="all, delete-orphan"
+    )
 
 
 class PriceListItem(Base):
     __tablename__ = "price_list_items"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    price_list_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("price_lists.id"))
+    price_list_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("price_lists.id")
+    )
     service_code: Mapped[str] = mapped_column(String(32))
     unit_price: Mapped[float] = mapped_column(Numeric(18, 2))
 

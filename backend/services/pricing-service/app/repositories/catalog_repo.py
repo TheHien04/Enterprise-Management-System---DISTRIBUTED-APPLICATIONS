@@ -13,7 +13,9 @@ class ServiceCatalogRepository:
         return list(result)
 
     async def get_by_code(self, code: str) -> ServiceCatalog | None:
-        result = await self.session.scalars(select(ServiceCatalog).where(ServiceCatalog.code == code))
+        result = await self.session.scalars(
+            select(ServiceCatalog).where(ServiceCatalog.code == code)
+        )
         return result.first()
 
     async def add(self, service: ServiceCatalog) -> ServiceCatalog:

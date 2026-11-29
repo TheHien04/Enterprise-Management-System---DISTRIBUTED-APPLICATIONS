@@ -10,6 +10,7 @@ class NotificationCreate(BaseModel):
     body: str
     event_type: str | None = None
     reference_id: str | None = None
+    source_event_id: str | None = None
 
 
 class NotificationOut(BaseModel):

@@ -1,0 +1,148 @@
+.shipment-telemetry-card {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+}
+
+.shipment-telemetry-heading,
+.shipment-telemetry-latest,
+.shipment-telemetry-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.shipment-telemetry-eyebrow {
+  color: var(--teal-700);
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.shipment-telemetry-heading h3 {
+  margin: 3px 0 0;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+
+.shipment-telemetry-empty {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px;
+  color: var(--text-muted);
+  background: var(--surface-muted);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 0.72rem;
+}
+
+.shipment-telemetry-empty span { color: var(--teal-600); }
+.shipment-telemetry-empty p { margin: 0; }
+
+.shipment-telemetry-latest {
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--teal-600) 8%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--teal-600) 18%, var(--border));
+  border-radius: var(--radius-sm);
+}
+
+.shipment-telemetry-latest > div {
+  display: grid;
+  gap: 2px;
+}
+
+.shipment-telemetry-latest > div span,
+.shipment-telemetry-latest small {
+  color: var(--text-muted);
+  font-size: 0.62rem;
+}
+
+.shipment-telemetry-latest strong {
+  color: var(--text);
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.shipment-telemetry-range {
+  padding: 5px 8px;
+  color: var(--teal-700);
+  background: color-mix(in srgb, var(--teal-600) 14%, var(--surface));
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 700;
+}
+
+.shipment-telemetry-latest.is-out-of-range {
+  background: color-mix(in srgb, #dc2626 7%, var(--surface));
+  border-color: color-mix(in srgb, #dc2626 35%, var(--border));
+}
+
+.shipment-telemetry-latest.is-out-of-range .shipment-telemetry-range,
+.shipment-telemetry-list li.is-out-of-range strong { color: #b42318; }
+
+.shipment-telemetry-chart {
+  height: 56px;
+  overflow: hidden;
+}
+
+.shipment-telemetry-chart svg { width: 100%; height: 100%; overflow: visible; }
+.shipment-telemetry-grid { fill: none; stroke: var(--border); stroke-dasharray: 3 4; stroke-width: 1; }
+.shipment-telemetry-line { fill: none; stroke: var(--teal-600); stroke-linecap: round; stroke-linejoin: round; stroke-width: 2.5; }
+
+.shipment-telemetry-list {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shipment-telemetry-list li {
+  justify-content: flex-start;
+  padding-top: 7px;
+  border-top: 1px solid var(--divider);
+  font-size: 0.64rem;
+}
+
+.shipment-telemetry-dot { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: var(--teal-600); }
+.shipment-telemetry-list li.is-out-of-range .shipment-telemetry-dot { background: #dc2626; }
+.shipment-telemetry-list time { flex: 1; color: var(--text-muted); }
+.shipment-telemetry-list strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.shipment-telemetry-list small { color: var(--text-muted); }
+
+.shipment-sensor-form { display: grid; gap: 12px; padding-top: 14px; border-top: 1px solid var(--divider); }
+.shipment-sensor-help { margin: -4px 0 0; color: var(--text-muted); font-size: 0.66rem; }
+
+.shipment-sensor-devices { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.shipment-sensor-devices li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--surface-muted); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.shipment-sensor-devices li > div:first-child { display: grid; gap: 2px; min-width: 0; }
+.shipment-sensor-devices strong { color: var(--text); font-size: 0.7rem; }
+.shipment-sensor-devices span, .shipment-sensor-devices small { color: var(--text-muted); font-size: 0.6rem; }
+.shipment-sensor-devices li.is-revoked { opacity: 0.62; }
+.shipment-sensor-device-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+
+.shipment-sensor-credential {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  color: var(--text);
+  background: var(--surface-muted);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 0.7rem;
+}
+
+.shipment-sensor-credential p { margin: 0; color: var(--text-muted); }
+.shipment-sensor-credential label { color: var(--text-muted); font-size: 0.62rem; font-weight: 700; }
+.shipment-sensor-token { display: block; overflow-wrap: anywhere; padding: 7px; background: var(--surface); border: 1px solid var(--border); border-radius: 5px; font-size: 0.64rem; }
+.shipment-sensor-credential pre { overflow: auto; margin: 0; padding: 9px; background: var(--surface); border: 1px solid var(--border); border-radius: 5px; font-size: 0.6rem; white-space: pre-wrap; }
+
+@media (max-width: 560px) {
+  .shipment-telemetry-list li { flex-wrap: wrap; }
+  .shipment-telemetry-list time { flex-basis: calc(100% - 20px); }
+  .shipment-sensor-devices li { align-items: flex-start; flex-direction: column; }
+  .shipment-sensor-device-actions { justify-content: flex-start; }
+}

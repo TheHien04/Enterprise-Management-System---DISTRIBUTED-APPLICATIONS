@@ -1,57 +1,78 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AuthUser, UserRole } from '@/types/auth'
-import { login as loginRequest } from '@/api/auth'
+import { getCurrentSession, login as loginRequest } from '@/api/auth'
+import { clearAccessToken, setAccessToken } from '@/auth/tokenStore'
+import { finishOidcLogin, signOutFromOidc, startOidcLogin } from '@/auth/oidc'
+import { authMode } from '@/config/runtimeConfig'
 
 interface AuthContextValue {
   user: AuthUser | null
   isAuthenticated: boolean
   login: (username: string, password: string) => Promise<AuthUser>
-  logout: () => void
+  loginWithOidc: () => Promise<void>
+  completeOidcLogin: () => Promise<AuthUser>
+  logout: () => Promise<void>
   hasRole: (...roles: UserRole[]) => boolean
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined)
 
-const STORAGE_KEY = 'udpt_auth_user'
-
-function loadStoredUser(): AuthUser | null {
-  const raw = localStorage.getItem(STORAGE_KEY)
-  if (!raw) return null
-  try {
-    return JSON.parse(raw) as AuthUser
-  } catch {
-    return null
-  }
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(loadStoredUser)
+  const [user, setUser] = useState<AuthUser | null>(null)
 
-  const value = useMemo<AuthContextValue>(() => ({
-    user,
-    isAuthenticated: Boolean(user),
-    login: async (username, password) => {
-      const response = await loginRequest(username, password)
-      localStorage.setItem('access_token', response.access_token)
-      const nextUser: AuthUser = {
-        username: response.username,
-        roles: response.roles,
-        fullName: response.full_name,
-      }
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextUser))
-      setUser(nextUser)
-      return nextUser
-    },
-    logout: () => {
-      localStorage.removeItem('access_token')
-      localStorage.removeItem(STORAGE_KEY)
+  useEffect(() => {
+    // Remove bearer tokens/profile objects persisted by older builds.
+    localStorage.removeItem('access_token')
+    localStorage.removeItem('udpt_auth_user')
+    const expireSession = () => {
+      clearAccessToken()
       setUser(null)
-    },
-    hasRole: (...roles) => {
-      if (!user) return false
-      return roles.some((role) => user.roles.includes(role))
-    },
-  }), [user])
+    }
+    window.addEventListener('udpt:auth-expired', expireSession)
+    return () => window.removeEventListener('udpt:auth-expired', expireSession)
+  }, [])
+
+  const value = useMemo<AuthContextValue>(() => {
+    const establishSession = async (token: string) => {
+      setAccessToken(token)
+      try {
+        const session = await getCurrentSession()
+        const nextUser: AuthUser = {
+          username: session.username,
+          roles: session.roles,
+          fullName: session.full_name,
+        }
+        setUser(nextUser)
+        return nextUser
+      } catch (error) {
+        clearAccessToken()
+        throw error
+      }
+    }
+
+    return {
+      user,
+      isAuthenticated: Boolean(user),
+      login: async (username, password) => {
+        const response = await loginRequest(username, password)
+        return establishSession(response.access_token)
+      },
+      loginWithOidc: async () => startOidcLogin(),
+      completeOidcLogin: async () => establishSession(await finishOidcLogin()),
+      logout: async () => {
+        clearAccessToken()
+        setUser(null)
+        if (authMode === 'oidc') {
+          try {
+            await signOutFromOidc()
+          } catch {
+            window.location.assign('/login')
+          }
+        }
+      },
+      hasRole: (...roles) => Boolean(user && roles.some((role) => user.roles.includes(role))),
+    }
+  }, [user])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

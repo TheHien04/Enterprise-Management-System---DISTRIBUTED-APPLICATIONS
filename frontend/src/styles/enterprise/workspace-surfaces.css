@@ -1,0 +1,258 @@
+.card {
+  position: relative;
+  padding: 22px 23px;
+  background:
+    linear-gradient(112deg, rgba(8, 124, 135, 0.035), transparent 180px),
+    var(--surface);
+  border-radius: 14px;
+  box-shadow: var(--shadow-sm);
+}
+
+.card:hover {
+  border-color: color-mix(in srgb, var(--primary) 22%, var(--border));
+  box-shadow: var(--shadow-md);
+}
+
+.card-header {
+  padding-bottom: 13px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.card-title {
+  font-size: 1rem;
+  font-weight: 720;
+  letter-spacing: -0.025em;
+}
+
+.card-subtitle {
+  margin-top: 5px;
+}
+
+.table-wrap {
+  overflow: auto;
+  border-color: var(--border);
+  border-radius: 11px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.44);
+}
+
+.data-table thead th {
+  padding: 12px 14px;
+  color: #d9e8eb;
+  background: linear-gradient(100deg, #102f43, #163d4e);
+  border-bottom: 1px solid #315568;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.data-table tbody td {
+  padding: 13px 14px;
+  color: var(--text-secondary);
+  font-size: 0.81rem;
+}
+
+.data-table tbody td:first-child {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.data-table tbody tr {
+  transition: background-color 140ms ease;
+}
+
+.data-table tbody tr:hover {
+  background: linear-gradient(90deg, rgba(8, 124, 135, 0.09), rgba(8, 124, 135, 0.025));
+}
+
+.stat-card {
+  position: relative;
+  min-height: 150px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 94% 8%, rgba(32, 160, 165, 0.1), transparent 32%),
+    var(--surface);
+  border-radius: 13px;
+  transition: transform var(--transition), border-color var(--transition), box-shadow var(--transition);
+}
+
+.stat-card::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: block;
+  height: 3px;
+  content: '';
+  background: linear-gradient(90deg, var(--teal-600), var(--teal-400) 62%, var(--gold-500));
+}
+
+.stat-card:hover {
+  transform: translateY(-2px);
+}
+
+.datatable-count {
+  padding: 7px 11px;
+  color: var(--text-secondary);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 650;
+}
+
+.filter-chip {
+  min-height: 36px;
+  border-radius: 999px;
+}
+
+.filter-chip.active {
+  box-shadow: inset 0 0 0 1px rgba(0, 122, 140, 0.08);
+}
+
+.btn,
+.btn-secondary,
+.input,
+select.input,
+textarea.input {
+  border-radius: 9px;
+}
+
+[data-theme='dark'] .card {
+  background:
+    linear-gradient(112deg, rgba(66, 182, 184, 0.045), transparent 200px),
+    var(--surface);
+}
+
+[data-theme='dark'] .data-table thead th {
+  color: #e1eef0;
+  background: linear-gradient(100deg, #071a27, #102e3b);
+  border-bottom-color: #294551;
+}
+
+[data-theme='dark'] .data-table tbody td:first-child {
+  color: var(--text);
+}
+
+[data-theme='dark'] .data-table tbody tr:hover {
+  background: linear-gradient(90deg, rgba(66, 182, 184, 0.14), rgba(66, 182, 184, 0.035));
+}
+
+@keyframes page-route-flow {
+  to { stroke-dashoffset: -160; }
+}
+
+@media (max-width: 760px) {
+  .page-header-command {
+    min-height: 174px;
+    align-items: flex-start;
+    flex-direction: column;
+    justify-content: center;
+    gap: 15px;
+    padding: 23px 22px;
+  }
+
+  .page-header-command .page-header-copy {
+    flex: 0 1 auto;
+  }
+
+  .page-header-command .page-title {
+    font-size: clamp(1.8rem, 7vw, 2.4rem);
+  }
+
+  .page-header-command .page-subtitle {
+    max-width: 88%;
+    font-size: 0.82rem;
+  }
+
+  .page-header-command .page-actions {
+    align-self: flex-start;
+    margin: 0;
+  }
+
+  .page-header-art {
+    right: -12%;
+    width: 72%;
+    opacity: 0.54;
+  }
+
+  .page-header-index {
+    right: 20%;
+    font-size: 8rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .page-header-command {
+    min-height: 190px;
+    padding: 20px 18px;
+    margin-bottom: 20px;
+    border-radius: 14px;
+  }
+
+  .page-header-command .page-title {
+    max-width: 90%;
+  }
+
+  .page-header-command .page-subtitle {
+    max-width: 100%;
+  }
+
+  .page-header-art {
+    right: -34%;
+    width: 90%;
+    opacity: 0.35;
+  }
+
+  .card {
+    padding: 17px 15px;
+  }
+
+  .datatable-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .search-input-wrap {
+    max-width: none;
+  }
+
+  .datatable-count {
+    align-self: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-header-route {
+    animation: none;
+  }
+
+  .create-record-panel {
+    animation: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .create-record-form,
+  .pricing-compare-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .create-record-form .form-grid-2,
+  .pricing-compare-form > .form-grid-2 {
+    grid-column: 1;
+  }
+
+  .page-create-toggle {
+    width: 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  .pricing-compare-form > .form-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

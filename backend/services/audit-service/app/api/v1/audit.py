@@ -1,5 +1,7 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
+from udpt_common.exceptions import ForbiddenError
+from udpt_common.internal_auth import verify_internal_service
 from udpt_common.responses import SuccessResponse
 
 from app.core.deps import get_db
@@ -30,6 +32,26 @@ async def list_audit_logs(
 
 
 @router.post("", response_model=SuccessResponse[AuditLogOut])
-async def create_audit_log(payload: AuditLogCreate, session: AsyncSession = Depends(get_db)):
+async def create_audit_log(
+    request: Request,
+    payload: AuditLogCreate,
+    session: AsyncSession = Depends(get_db),
+    x_internal_service: str | None = Header(default=None),
+    x_internal_timestamp: str | None = Header(default=None),
+    x_internal_signature: str | None = Header(default=None),
+):
+    if (
+        not x_internal_service
+        or not x_internal_service.endswith("-service")
+        or not verify_internal_service(
+            x_internal_service,
+            x_internal_timestamp,
+            x_internal_signature,
+            method=request.method,
+            path=request.url.path + (f"?{request.url.query}" if request.url.query else ""),
+            body=await request.body(),
+        )
+    ):
+        raise ForbiddenError("Signed service assertion required")
     data = await _service(session).log(payload)
     return SuccessResponse(data=data, message="Audit log created")

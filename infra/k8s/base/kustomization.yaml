@@ -1,0 +1,47 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - app-config.yaml
+  - postgres/pvc.yaml
+  - postgres/deployment.yaml
+  - postgres/service.yaml
+  - postgres/bootstrap-job.yaml
+  - redis/deployment.yaml
+  - redis/service.yaml
+  - redis/network-policy.yaml
+  - kafka/deployment.yaml
+  - kafka/service.yaml
+  - kafka/topics-job.yaml
+  - minio/pvc.yaml
+  - minio/deployment.yaml
+  - minio/service.yaml
+  - contract-service/deployment.yaml
+  - contract-service/service.yaml
+  - pricing-service/deployment.yaml
+  - pricing-service/service.yaml
+  - operation-service/deployment.yaml
+  - operation-service/service.yaml
+  - billing-service/deployment.yaml
+  - billing-service/service.yaml
+  - workflow-service/deployment.yaml
+  - workflow-service/service.yaml
+  - notification-service/deployment.yaml
+  - notification-service/service.yaml
+  - audit-service/deployment.yaml
+  - audit-service/service.yaml
+  - esign-service/deployment.yaml
+  - esign-service/service.yaml
+  - gateway/configmap.yaml
+  - gateway/deployment.yaml
+  - gateway/service.yaml
+  - frontend/deployment.yaml
+  - frontend/service.yaml
+  - ingress.yaml
+configMapGenerator:
+  - name: postgres-bootstrap-script
+    namespace: udpt
+    files:
+      - bootstrap-databases.sh=postgres/bootstrap-databases.sh
+    options:
+      disableNameSuffixHash: true

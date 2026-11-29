@@ -1,0 +1,17 @@
+.git
+.venv
+.env
+.env.*
+**/node_modules
+**/__pycache__
+**/*.py[cod]
+frontend/dist
+frontend/coverage
+docs
+infra
+config
+scripts
+!scripts/
+scripts/*
+!scripts/replay_consumer_dlq.py
+backend/tests

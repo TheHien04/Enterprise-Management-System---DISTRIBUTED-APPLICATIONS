@@ -2,6 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
+from udpt_common.deps import RequestUser, get_request_user
 from udpt_common.responses import SuccessResponse
 
 from app.core.config import settings
@@ -24,22 +25,33 @@ async def list_customers(session: AsyncSession = Depends(get_db)):
 
 
 @router.post("", response_model=SuccessResponse[CustomerOut])
-async def create_customer(payload: CustomerCreate, session: AsyncSession = Depends(get_db)):
-    data = await _service(session).create_customer(payload)
+async def create_customer(
+    payload: CustomerCreate,
+    session: AsyncSession = Depends(get_db),
+    user: RequestUser = Depends(get_request_user),
+):
+    data = await _service(session).create_customer(payload, actor_id=user.user_id)
     return SuccessResponse(data=data, message="Customer created")
 
 
 @router.patch("/{customer_id}", response_model=SuccessResponse[CustomerOut])
 async def update_customer(
-    customer_id: UUID, payload: CustomerUpdate, session: AsyncSession = Depends(get_db)
+    customer_id: UUID,
+    payload: CustomerUpdate,
+    session: AsyncSession = Depends(get_db),
+    user: RequestUser = Depends(get_request_user),
 ):
-    data = await _service(session).update_customer(customer_id, payload)
+    data = await _service(session).update_customer(customer_id, payload, actor_id=user.user_id)
     return SuccessResponse(data=data, message="Customer updated")
 
 
 @router.post("/{customer_id}/suspend", response_model=SuccessResponse[CustomerOut])
-async def suspend_customer(customer_id: UUID, session: AsyncSession = Depends(get_db)):
-    data = await _service(session).suspend_customer(customer_id)
+async def suspend_customer(
+    customer_id: UUID,
+    session: AsyncSession = Depends(get_db),
+    user: RequestUser = Depends(get_request_user),
+):
+    data = await _service(session).suspend_customer(customer_id, actor_id=user.user_id)
     return SuccessResponse(data=data, message="Customer suspended")
 
 

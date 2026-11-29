@@ -29,7 +29,7 @@ Tài liệu này mô tả **ai làm gì**, **folder nào**, **deliverable bảo 
 | **Contract Service** | `backend/services/contract-service/` | UC-01 Khách hàng, UC-02 HĐ, UC-03 Phụ lục, CTR-01→07, MinIO attachment, `expiry_service` cảnh báo hết hạn |
 | **Shared library (core)** | `backend/libs/udpt_common/` | `StateMachine`, `outbox`, `auth`, `kafka_events`, `audit_helper`, `config_loader`, `exceptions` |
 | **Hạ tầng local** | `docker-compose.yml`, `Makefile`, `infra/` | Postgres init DB, Redis, Kafka, MinIO, K8s manifests |
-| **Integration tests** | `backend/tests/` | Khung test; owner SC-01, SC-02, SC-07, SC-08, SC-10 |
+| **Integration tests** | `backend/tests/` | SC-01–SC-12, role/ownership boundaries, and location validation |
 
 ### Frontend — owner chính (phần core)
 
@@ -53,10 +53,10 @@ Tài liệu này mô tả **ai làm gì**, **folder nào**, **deliverable bảo 
 
 ### Deliverable khi bảo vệ (Hien nói)
 
-1. Luồng request qua Gateway → service + header `X-User-Id`
+1. Luồng request qua Gateway → service + signed user assertion
 2. Submit HĐ: CTR-02, state machine, start workflow
 3. Transactional outbox — tại sao không publish Kafka trực tiếp
-4. Database-per-service — 6 DB, không join chéo
+4. Database-per-service — 8 DB, không join chéo
 5. Demo: `sale01` → Exceptions → Contract → Activity timeline
 
 ---
@@ -108,9 +108,9 @@ SC-03, SC-04, SC-05, SC-06, SC-09 (`backend/tests/integration/test_scenarios.py`
 | Module | Folder | UC / nhiệm vụ |
 |--------|--------|----------------|
 | **Pricing Service** | `backend/services/pricing-service/` | UC-04 catalog, bảng giá, PRC-01→06, overlap SC-02, supersede |
-| **Operation Service** | `backend/services/operation-service/` | UC-05 sản lượng, khóa kỳ VOL-01→04, PATCH volume trước LOCKED |
-| **Notification Service** | `backend/services/notification-service/` | UC-09 Kafka consumer → `notifications`, API list/mark read |
-| **E-Sign Service** | `backend/services/esign-service/` | UC-08 phiên ký async, callback billing `complete-esign` |
+| **Operation Service** | `backend/services/operation-service/` | UC-05 sản lượng, khóa kỳ VOL-01→04, shipment records + DCSA-aligned events/outbox |
+| **Notification Service** | `backend/services/notification-service/` | UC-09 Kafka consumer → `notifications`; actual shipment exception alerts; API list/mark read |
+| **E-Sign Service** | `backend/services/esign-service/` | UC-08 phiên ký mô phỏng, callback nội bộ billing có chữ ký HMAC |
 
 ### Config — contributor
 
@@ -163,7 +163,7 @@ SC-06 (esign), SC-07 (notification health) — phối hợp Khoi/Hien khi cần
 
 ### Deliverable khi bảo vệ (Hieu nói — ~1–2 phút)
 
-1. Audit immutable — ghi qua Kafka consumer + `log_audit()` HTTP
+1. Audit API append-only — ghi qua Kafka consumer + signed internal create API; storage is not cryptographically tamper-proof
 2. GET scoped theo entity (Activity timeline); trang admin director only
 3. Demo: `director01` → trang **Audit** → lọc theo entity
 
@@ -219,6 +219,6 @@ Bản đồ file: [SERVICE_MAP.md](./SERVICE_MAP.md) · Kiến trúc: [ARCHITECT
 | **Hien** | ~2,5 phút | Kiến trúc + gateway + outbox + demo sale01/contract (**không** liệt kê từng file) |
 | **Khoi** | ~2,5 phút | Workflow JSON + billing snapshot + demo approvals (**không** đọc code) |
 | **Tan** | ~2 phút | Pricing/ops + notification/esign |
-| **Hieu** | ~1 phút | Chỉ audit immutable + demo director01 |
+| **Hieu** | ~1 phút | Audit event trail + demo director01 |
 
 Cả nhóm ~8 phút; phần code nhiều ≠ phải nói nhiều — mỗi người **3 ý + 1 demo click**.

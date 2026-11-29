@@ -14,11 +14,12 @@ Phân công chi tiết: **[TEAM_ASSIGNMENT.md](./TEAM_ASSIGNMENT.md)**
 |--------------|--------|---------------|------|-------|
 | Khách hàng, HĐ, phụ lục | `backend/services/contract-service/` | `/api/v1/customers`, `/api/v1/contracts` | 8001 | **Hien** |
 | Catalog, bảng giá | `backend/services/pricing-service/` | `/api/v1/pricing/*` | 8002 | **Tan** |
-| Sản lượng, khóa kỳ | `backend/services/operation-service/` | `/api/v1/operations/*` | 8003 | **Tan** |
+| Sản lượng, khóa kỳ, shipment visibility | `backend/services/operation-service/` | `/api/v1/operations/*` | 8003 | **Tan** |
 | Bảng kê, điều chỉnh | `backend/services/billing-service/` | `/api/v1/billing/*` | 8004 | **Khoi** |
 | Engine phê duyệt | `backend/services/workflow-service/` | `/api/v1/workflows/*` | 8005 | **Khoi** |
 | Thông báo | `backend/services/notification-service/` | `/api/v1/notifications/*` | 8006 | **Tan** |
 | Audit log | `backend/services/audit-service/` | `/api/v1/audit/*` | 8007 | **Hieu** |
+| Event observability | `backend/gateway/app/api/observability.py` | `/api/v1/observability/overview` | 8080 | Director/Admin |
 | Ký số | `backend/services/esign-service/` | `/api/v1/esign/*` | 8008 | **Tan** |
 | Login, JWT, proxy | `backend/gateway/` | `/api/v1/auth/login` | 8080 | **Hien** |
 | Web UI (core) | `frontend/src/pages/` | — | 5173 | **Hien** (layout, dashboard, contracts…) |
@@ -87,12 +88,15 @@ app/
 | UC | Req | Entry point |
 |----|-----|-------------|
 | UC-05 Volumes & periods | 4.5 | `app/api/v1/operations.py` → `services/operation_service.py` |
+| Shipment visibility | — | `app/api/v1/shipments.py` → `services/shipment_service.py` |
 
 | | |
 |--|--|
 | **State machine** | `volume_period` |
 | **Rules** | VOL-01 → VOL-04 |
-| **DB** | `operation_db` — `billing_periods`, `volume_records` |
+| **DB** | `operation_db` — `billing_periods`, `volume_records`, `shipments`, `shipment_events`, `reefer_devices`, `reefer_readings` |
+| **Distributed events** | `SHIPMENT_CREATED`, `SHIPMENT_EVENT_RECORDED` use the local transactional outbox and `udpt.domain.events`; Notification Service creates operator alerts and assigned-customer in-app updates |
+| **Tracking boundary** | Optional FedEx Basic Integrated Visibility snapshot plus HMAC-authenticated Advanced Integrated Visibility callback (licensed product required); on-demand destination weather context; DCSA-aligned events and bearer-authenticated reefer telemetry ingestion; no connected device or DCSA conformance claim |
 | **Seed** | `seed_operation_data()` trong `operation_service.py` |
 
 ---
@@ -136,8 +140,8 @@ app/
 | | |
 |--|--|
 | **Rules** | PAY-06, PAY-07, **SC-06** |
-| **DB** | `support_db.signing_sessions` |
-| **Callback** | Gọi billing `complete-esign` khi xong |
+| **DB** | `esign_db.signing_sessions` |
+| **Callback** | Callback nội bộ có HMAC tới billing; endpoint giả lập chỉ bật với `DEMO_MODE=true` |
 
 ---
 
@@ -150,7 +154,7 @@ app/
 | | |
 |--|--|
 | **Rules** | APR-07, **SC-07** |
-| **DB** | `support_db.notifications` |
+| **DB** | `notification_db.notifications` |
 | **Events** | Kafka topic `udpt.domain.events` |
 
 ---
@@ -165,7 +169,7 @@ app/
 |--|--|
 | **Gateway** | Idempotency Redis tại `backend/gateway/app/main.py` |
 | **Helper** | `backend/libs/udpt_common/udpt_common/audit_helper.py` |
-| **DB** | `support_db.audit_logs` |
+| **DB** | `audit_db.audit_logs` |
 
 ---
 
@@ -175,7 +179,7 @@ app/
 |-----------|------|
 | Login / JWT | `app/api/auth.py` |
 | Admin users | `app/api/admin.py` |
-| Proxy + RBAC | `app/main.py` → `SERVICE_ROLE_REQUIREMENTS` |
+| Proxy + method/resource RBAC | `app/main.py` → `app/core/rbac.py` |
 | Idempotency | Redis cache trong `main.py` |
 
 ---
@@ -191,17 +195,19 @@ app/
 | Appendices | `/appendices`, `/appendices/:id` | `pages/contracts/AppendicesPage.tsx` |
 | Price lists | `/pricing`, `/pricing/:id` | `pages/pricing/` |
 | Volumes | `/operations` | `pages/operations/VolumesPage.tsx` |
+| Shipment visibility | `/shipments` | `pages/shipments/ShipmentsPage.tsx` |
 | Billing | `/billing`, `/billing/:id` | `pages/billing/` |
 | E-Sign | `/esign` | `pages/esign/EsignPage.tsx` |
 | Approvals | `/approvals` | `pages/approvals/ApprovalsPage.tsx` |
 | Notifications | `/notifications` | `pages/notifications/` |
 | Audit | `/audit` | `pages/audit/AuditPage.tsx` |
+| Event Observatory | `/observability` | `pages/observability/EventObservatoryPage.tsx` |
 | Admin | `/admin` | `pages/admin/AdminPage.tsx` |
 | 403 Forbidden | `/forbidden` | `pages/errors/ForbiddenPage.tsx` |
 
 | Shared | Path |
 |--------|------|
-| API client | `src/api/modules.ts` |
+| API client | `src/api/modules/` by domain, re-exported through `src/api/modules.ts` |
 | RBAC config | `src/config/rbac.ts` |
 | Auth | `src/context/AuthContext.tsx` |
 | i18n | `src/i18n/messages.ts` |
@@ -215,7 +221,8 @@ app/
 |----------|------|
 | State machines | `config/state_machines.json` |
 | Workflow templates | `config/workflow_definitions.json` |
-| Seed + test scenarios | `config/seed_data.json` |
+| Demo seed records | `config/seed_data.json` |
+| Acceptance scenario inventory | `backend/tests/fixtures/scenarios.json` |
 | Shared Python lib | `backend/libs/udpt_common/` |
 
 ---
@@ -234,5 +241,7 @@ app/
 | SC-08 | Sai người duyệt → 403 | workflow |
 | SC-09 | Idempotency key | gateway + workflow |
 | SC-10 | Phụ lục Oct/2026, bill Sep → giá cũ | contract + billing |
+| SC-11 | Role, ownership, and internal route boundaries | gateway + workflow |
+| SC-12 | UN/LOCODE reference search and transportation route validation | operation-service |
 
 **Chạy test:** `pytest backend/tests/integration/test_scenarios.py -v` (cần `make up`)

@@ -11,6 +11,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  python-dependency-audit:
+    name: Python dependency advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install shared and service dependency sets
+        run: |
+          python -m pip install --quiet --upgrade 'pip>=26.2' pip-audit
+          python -m pip install --quiet --editable backend/libs/udpt_common
+          for requirements in backend/gateway/requirements.txt backend/services/*/requirements.txt; do
+            python -m pip install --quiet --upgrade -r "${requirements}"
+          done
+      - name: Audit the combined installed dependency set
+        run: pip-audit --local
+
+  python-security-lint:
+    name: Python security lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Bandit
+        run: python -m pip install --quiet 'bandit>=1.8'
+      - name: Check for medium and high severity findings
+        run: bandit -r backend -ll
+
   python-quality:
     name: Python compile and lint
     runs-on: ubuntu-latest
@@ -23,10 +55,15 @@ jobs:
         run: pip install --quiet "ruff>=0.6"
       - name: Compile backend sources
         run: |
-          python -m compileall -q backend/gateway backend/libs backend/services backend/tests
+          python -m compileall -q backend/gateway backend/libs backend/services backend/tests scripts
       - name: Lint with Ruff
         run: |
-          ruff check backend/gateway backend/libs backend/services backend/tests
+          ruff check backend/gateway backend/libs backend/services backend/tests scripts
+      - name: Check Python formatting
+        run: |
+          ruff format --check backend/gateway backend/libs backend/services backend/tests scripts
+      - name: Validate bootstrap shell syntax
+        run: sh -n infra/k8s/base/postgres/bootstrap-databases.sh
       - name: Verify required artefacts
         run: |
           test -f README.md
@@ -36,15 +73,73 @@ jobs:
           test -f CHANGELOG.md
           test -f docs/UDPT-09-Report.pdf
           test -f docs/ARCHITECTURE.md
+          test -f docs/PRODUCTION_READINESS.md
           test -f docs/SERVICE_MAP.md
           test -f docs/TEAM_ASSIGNMENT.md
           test -f docker-compose.yml
+          test -f infra/k8s/base/postgres/bootstrap-databases.sh
           test -f Makefile
           test -f .env.example
           test -f config/state_machines.json
           test -f config/workflow_definitions.json
           test -f frontend/package-lock.json
+          test -f frontend/src/api/modules.ts
+          test -f frontend/src/api/modules/operations.ts
           test -f .github/workflows/ci.yml
+          test -f infra/k8s/base/kustomization.yaml
+          test -f infra/k8s/overlays/course-demo/kustomization.yaml
+          test -f infra/k8s/base/app-config.yaml
+          test -f infra/k8s/base/minio/deployment.yaml
+
+  backend-unit-tests:
+    name: Backend unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test dependencies
+        run: pip install --quiet -e ".[test]" -e backend/libs/udpt_common
+      - name: Run unit tests
+        run: pytest backend/tests/unit -q
+
+  backend-integration-tests:
+    name: Backend integration scenarios
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install test dependencies
+        run: pip install --quiet -e ".[test]"
+      - name: Configure local demo stack
+        run: cp .env.example .env
+      - name: Build and start Compose stack
+        run: docker compose up -d --build
+      - name: Wait for gateway health
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8080/health >/dev/null; then
+              exit 0
+            fi
+            sleep 5
+          done
+          docker compose ps
+          docker compose logs --tail=100
+          exit 1
+      - name: Run integration scenarios
+        env:
+          UDPT_GATEWAY_URL: http://127.0.0.1:8080
+          UDPT_REQUIRE_INTEGRATION: "true"
+        run: pytest backend/tests/integration -q
+      - name: Stop Compose stack
+        if: always()
+        run: |
+          docker compose down -v
+          rm -f .env
 
   frontend-build:
     name: Build operator portal
@@ -61,5 +156,9 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
         run: npm ci
+      - name: Check dependency advisories
+        run: npm audit --audit-level=moderate
+      - name: Run frontend tests
+        run: npm test
       - name: Typecheck and production build
         run: npm run build

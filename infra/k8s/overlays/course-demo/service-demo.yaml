@@ -1,0 +1,83 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: audit-service
+  namespace: udpt
+spec:
+  template:
+    spec:
+      containers:
+        - name: audit-service
+          env:
+            - name: DEMO_MODE
+              value: "true"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: contract-service
+  namespace: udpt
+spec:
+  template:
+    spec:
+      containers:
+        - name: contract-service
+          env:
+            - name: DEMO_MODE
+              value: "true"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification-service
+  namespace: udpt
+spec:
+  template:
+    spec:
+      containers:
+        - name: notification-service
+          env:
+            - name: DEMO_MODE
+              value: "true"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: operation-service
+  namespace: udpt
+spec:
+  template:
+    spec:
+      containers:
+        - name: operation-service
+          env:
+            - name: DEMO_MODE
+              value: "true"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pricing-service
+  namespace: udpt
+spec:
+  template:
+    spec:
+      containers:
+        - name: pricing-service
+          env:
+            - name: DEMO_MODE
+              value: "true"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: workflow-service
+  namespace: udpt
+spec:
+  template:
+    spec:
+      containers:
+        - name: workflow-service
+          env:
+            - name: DEMO_MODE
+              value: "true"

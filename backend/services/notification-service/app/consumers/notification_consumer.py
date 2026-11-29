@@ -5,28 +5,27 @@ from app.core.config import settings
 from app.db.session import SessionLocal
 from app.repositories.notification_repo import NotificationRepository
 from app.schemas.notification import NotificationCreate
+from app.services.event_notifications import (
+    build_customer_shipment_notification,
+    build_notification_payload,
+)
 from app.services.notification_service import NotificationService
 
 logger = logging.getLogger(__name__)
 
 
 async def handle_domain_event(event_type: str | None, payload: dict) -> None:
-    if not event_type:
+    notification_payloads = [
+        build_notification_payload(event_type, payload),
+        build_customer_shipment_notification(event_type, payload),
+    ]
+    notification_payloads = [item for item in notification_payloads if item is not None]
+    if not notification_payloads:
         return
-    user_id = str(payload.get("user_id") or payload.get("submitted_by") or "sale01")
-    title = str(payload.get("title") or event_type.replace("_", " ").title())
-    body = str(payload.get("body") or payload.get("message") or "")
     async with SessionLocal() as session:
         service = NotificationService(NotificationRepository(session))
-        await service.create(
-            NotificationCreate(
-                user_id=user_id,
-                title=title,
-                body=body,
-                event_type=event_type,
-                reference_id=payload.get("reference_id"),
-            )
-        )
+        for notification_payload in notification_payloads:
+            await service.create(NotificationCreate(**notification_payload))
         await session.commit()
 
 

@@ -21,6 +21,12 @@ class NotificationRepository:
     async def get_by_id(self, notification_id: UUID) -> Notification | None:
         return await self.session.get(Notification, notification_id)
 
+    async def get_by_source_event_id(self, event_id: str) -> Notification | None:
+        result = await self.session.scalars(
+            select(Notification).where(Notification.source_event_id == event_id).limit(1)
+        )
+        return result.first()
+
     async def add(self, notification: Notification) -> Notification:
         self.session.add(notification)
         await self.session.flush()

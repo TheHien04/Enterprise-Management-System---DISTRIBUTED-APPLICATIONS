@@ -42,7 +42,9 @@ class ContractRepository:
 
     async def get_by_id(self, contract_id: UUID) -> Contract | None:
         result = await self.session.scalars(
-            select(Contract).options(selectinload(Contract.attachments)).where(Contract.id == contract_id)
+            select(Contract)
+            .options(selectinload(Contract.attachments))
+            .where(Contract.id == contract_id)
         )
         return result.first()
 
@@ -74,7 +76,9 @@ class AppendixRepository:
         await self.session.flush()
         return appendix
 
-    async def list_effective_by_contract_code(self, contract_code: str, as_of: date) -> list[ContractAppendix]:
+    async def list_effective_by_contract_code(
+        self, contract_code: str, as_of: date
+    ) -> list[ContractAppendix]:
         result = await self.session.scalars(
             select(ContractAppendix)
             .join(Contract, ContractAppendix.contract_id == Contract.id)

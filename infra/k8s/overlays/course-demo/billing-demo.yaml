@@ -1,0 +1,13 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: billing-service
+  namespace: udpt
+spec:
+  template:
+    spec:
+      containers:
+        - name: billing-service
+          env:
+            - name: DEMO_MODE
+              value: "true"

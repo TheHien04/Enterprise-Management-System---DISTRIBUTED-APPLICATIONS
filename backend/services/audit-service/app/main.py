@@ -2,12 +2,13 @@ import asyncio
 import contextlib
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from udpt_common.db_init import create_tables
+from udpt_common.db_init import run_versioned_migrations
 from udpt_common.exceptions import AppError
+from udpt_common.service_auth import install_service_auth
 
 from app.api.router import api_router
 from app.consumers.audit_consumer import start_audit_consumer
@@ -20,7 +21,9 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    await create_tables(engine, Base)
+    await run_versioned_migrations(
+        engine, Base, Path(__file__).resolve().parent.parent / "migrations"
+    )
     consumer_task = asyncio.create_task(start_audit_consumer())
     yield
     consumer_task.cancel()
@@ -35,14 +38,6 @@ app = FastAPI(
     lifespan=lifespan,
     docs_url="/docs",
     redoc_url="/redoc",
-)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
 )
 
 
@@ -62,6 +57,7 @@ async def app_error_handler(_: Request, exc: AppError):
 
 
 app.include_router(api_router, prefix="/api/v1")
+install_service_auth(app, settings.service_name)
 
 
 @app.get("/health", tags=["Health"])

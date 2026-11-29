@@ -3,8 +3,9 @@ import { Link } from 'react-router-dom'
 import { contractsApi, customersApi } from '@/api/modules'
 import { useAsync } from '@/hooks/useAsync'
 import { useToast } from '@/context/ToastContext'
+import { useAuth } from '@/context/AuthContext'
 import { useLocale } from '@/context/LocaleContext'
-import { PageHeader, StatusBadge, TableSkeleton } from '@/components/ui'
+import { PageCreateToggle, PageHeader, StatusBadge, TableSkeleton } from '@/components/ui'
 import DataTable, { type DataTableColumn } from '@/components/ui/DataTable'
 import { Icons } from '@/components/ui/icons'
 import { tStatus } from '@/i18n/helpers'
@@ -14,11 +15,14 @@ import type { Contract, Customer } from '@/types/domain'
 const PIPELINE_STATUSES = ['DRAFT', 'UNDER_REVIEW', 'APPROVED', 'ACTIVE', 'REJECTED', 'EXPIRED'] as const
 
 export default function ContractsPage() {
+  const { hasRole } = useAuth()
+  const canSubmitContracts = hasRole('SALES_STAFF', 'ADMIN')
   const { showToast } = useToast()
   const { t } = useLocale()
   const customers = useAsync(async () => (await customersApi.list()).data, [])
   const contracts = useAsync(async () => (await contractsApi.list()).data, [])
   const [statusFilter, setStatusFilter] = useState<string | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
   const [form, setForm] = useState({
     code: `HD${new Date().getFullYear()}${Date.now().toString().slice(-4)}`,
     customer_id: '',
@@ -67,6 +71,7 @@ export default function ContractsPage() {
         code: `HD${new Date().getFullYear()}${Date.now().toString().slice(-4)}`,
         title: '',
       }))
+      setCreateOpen(false)
       await contracts.reload()
     } catch (err) {
       showToast('error', t('toast.createFailed'), err instanceof Error ? err.message : t('error.unknown'))
@@ -126,7 +131,7 @@ export default function ContractsPage() {
       render: (r) => (
         <div className="cell-actions">
           <Link to={`/contracts/${r.id}`} className="btn btn-secondary btn-sm">{t('common.details')}</Link>
-          {r.status === 'DRAFT' && (
+          {canSubmitContracts && r.status === 'DRAFT' && (
             <button className="btn btn-sm" disabled={submitting === r.id} onClick={() => prepareAndSubmit(r)}>
               {submitting === r.id ? '…' : t('common.submit')}
             </button>
@@ -149,16 +154,25 @@ export default function ContractsPage() {
         eyebrow={t('uc.contractLifecycle')}
         title={t('page.contracts.title')}
         subtitle={t('page.contracts.subtitle')}
+        actions={canSubmitContracts && (
+          <PageCreateToggle
+            open={createOpen}
+            panelId="contract-create-panel"
+            openLabel={t('card.newContract')}
+            closeLabel={t('common.cancel')}
+            onToggle={() => setCreateOpen((open) => !open)}
+          />
+        )}
       />
 
-      <div className="card" style={{ marginBottom: 20 }}>
+      {canSubmitContracts && <section className="card create-record-panel" id="contract-create-panel" hidden={!createOpen} aria-labelledby="contract-create-title">
         <div className="card-header">
           <div>
-            <h3 className="card-title">{t('card.newContract')}</h3>
+            <h2 className="card-title" id="contract-create-title">{t('card.newContract')}</h2>
             <p className="card-subtitle">{t('card.newContractDesc')}</p>
           </div>
         </div>
-        <form className="form-grid" style={{ maxWidth: 560 }} onSubmit={onCreate}>
+        <form className="form-grid create-record-form contract-create-form" onSubmit={onCreate}>
           <div className="form-field">
             <label htmlFor="contract-code">{t('form.contractCode')}</label>
             <input id="contract-code" className="input" placeholder="HD2026004" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} required />
@@ -192,7 +206,7 @@ export default function ContractsPage() {
             <button className="btn" type="submit" disabled={saving}>{saving ? t('common.creating') : t('common.create')}</button>
           </div>
         </form>
-      </div>
+      </section>}
 
       <div className="card">
         <div className="card-header">

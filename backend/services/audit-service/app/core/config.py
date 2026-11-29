@@ -6,14 +6,13 @@ class Settings(BaseSettings):
 
     service_name: str = "audit-service"
     service_title: str = "Audit Service"
-    service_description: str = "Immutable audit logs"
+    service_description: str = "Append-only audit records"
     service_port: int = 8007
-    debug: bool = True
+    debug: bool = False
 
-    database_url: str = "postgresql+psycopg://udpt:udpt_secret@postgres:5432/support_db"
+    database_url: str
     redis_url: str = "redis://redis:6379/0"
     kafka_bootstrap_servers: str = "kafka:9092"
-    jwt_secret: str = "change-me"
     jwt_algorithm: str = "HS256"
 
 

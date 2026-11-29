@@ -1,28 +1,74 @@
-import { useState } from 'react'
+import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { billingApi } from '@/api/modules'
+import { billingApi, contractsApi, operationsApi } from '@/api/modules'
 import { useAsync } from '@/hooks/useAsync'
 import { useToast } from '@/context/ToastContext'
+import { useAuth } from '@/context/AuthContext'
 import { useLocale } from '@/context/LocaleContext'
-import { PageHeader, StatusBadge, TableSkeleton } from '@/components/ui'
+import { PageCreateToggle, PageHeader, StatusBadge, TableSkeleton } from '@/components/ui'
 import DataTable, { type DataTableColumn } from '@/components/ui/DataTable'
 import { Icons } from '@/components/ui/icons'
-import { formatNumber } from '@/i18n/helpers'
+import { formatNumber, formatPeriod } from '@/i18n/helpers'
 import { interpolate } from '@/i18n/messages'
-import type { BillingSheet } from '@/types/domain'
+import { isDemoMode } from '@/config/runtimeConfig'
+import type { BillingSheet, Contract, Period } from '@/types/domain'
 
 export default function BillingPage() {
+  const { hasRole } = useAuth()
+  const canManageBilling = hasRole('ACCOUNTING', 'ADMIN')
+  const canGenerateBilling = canManageBilling && isDemoMode
   const { showToast } = useToast()
   const { t, locale } = useLocale()
   const sheets = useAsync(async () => (await billingApi.list()).data, [])
+  const contracts = useAsync(
+    async () => canGenerateBilling ? (await contractsApi.list()).data : [],
+    [canGenerateBilling],
+  )
+  const periods = useAsync(
+    async () => canGenerateBilling ? (await operationsApi.listPeriods()).data : [],
+    [canGenerateBilling],
+  )
   const [generating, setGenerating] = useState(false)
+  const [generatorOpen, setGeneratorOpen] = useState(false)
+  const [contractCode, setContractCode] = useState('')
+  const [period, setPeriod] = useState('')
   const [actionLoading, setActionLoading] = useState<string | null>(null)
 
-  async function generateDemo() {
+  const eligibleContracts = useMemo(
+    () => (contracts.data ?? []).filter((contract: Contract) => ['ACTIVE', 'APPROVED'].includes(contract.status)),
+    [contracts.data],
+  )
+  const billablePeriods = useMemo(
+    () => (periods.data ?? []).filter((item: Period) => ['LOCKED', 'RECONCILED'].includes(item.status)),
+    [periods.data],
+  )
+  const availablePeriods = useMemo(
+    () => billablePeriods.filter((item) => !(sheets.data ?? []).some(
+      (sheet) => sheet.contract_code === contractCode && sheet.period === item.period,
+    )),
+    [billablePeriods, sheets.data, contractCode],
+  )
+
+  useEffect(() => {
+    if (!eligibleContracts.some((contract) => contract.code === contractCode)) {
+      setContractCode(eligibleContracts[0]?.code ?? '')
+    }
+  }, [contractCode, eligibleContracts])
+
+  useEffect(() => {
+    if (!availablePeriods.some((item) => item.period === period)) {
+      setPeriod(availablePeriods[0]?.period ?? '')
+    }
+  }, [availablePeriods, period])
+
+  async function generateSelected(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!contractCode || !period) return
     setGenerating(true)
     try {
-      await billingApi.generate('HD2026001', '2026-08')
-      showToast('success', t('toast.billingGenerated'), 'HD2026001 / 2026-08')
+      await billingApi.generate(contractCode, period)
+      showToast('success', t('toast.billingGenerated'), `${contractCode} / ${formatPeriod(period)}`)
+      setGeneratorOpen(false)
       await sheets.reload()
     } catch (err) {
       showToast('error', t('toast.generateFailed'), err instanceof Error ? err.message : t('error.unknown'))
@@ -65,21 +111,21 @@ export default function BillingPage() {
         <Link to="/esign" className="btn btn-secondary btn-sm">
           {t('common.esign')}
         </Link>
-        <button className="btn btn-secondary btn-sm" disabled={busy('reconcile')} onClick={() => runAction(sheet.id, 'reconcile')}>
+        {canManageBilling && <button className="btn btn-secondary btn-sm" disabled={busy('reconcile')} onClick={() => runAction(sheet.id, 'reconcile')}>
           {busy('reconcile') ? '…' : t('common.reconcile')}
-        </button>
-        <button className="btn btn-sm" disabled={busy('submit')} onClick={() => runAction(sheet.id, 'submit')}>
+        </button>}
+        {canManageBilling && <button className="btn btn-sm" disabled={busy('submit')} onClick={() => runAction(sheet.id, 'submit')}>
           {busy('submit') ? '…' : t('common.submit')}
-        </button>
-        <button className="btn btn-sm" disabled={busy('sendEsign')} onClick={() => runAction(sheet.id, 'sendEsign')}>
+        </button>}
+        {canManageBilling && isDemoMode && <button className="btn btn-sm" disabled={busy('sendEsign')} onClick={() => runAction(sheet.id, 'sendEsign')}>
           {busy('sendEsign') ? '…' : t('common.esign')}
-        </button>
-        <button className="btn btn-sm" disabled={busy('completeEsign')} onClick={() => runAction(sheet.id, 'completeEsign')}>
+        </button>}
+        {canManageBilling && isDemoMode && <button className="btn btn-sm" disabled={busy('completeEsign')} onClick={() => runAction(sheet.id, 'completeEsign')}>
           {busy('completeEsign') ? '…' : t('common.completeSign')}
-        </button>
-        <button className="btn btn-sm" disabled={busy('publish')} onClick={() => runAction(sheet.id, 'publish')}>
+        </button>}
+        {canManageBilling && <button className="btn btn-sm" disabled={busy('publish')} onClick={() => runAction(sheet.id, 'publish')}>
           {busy('publish') ? '…' : t('common.publish')}
-        </button>
+        </button>}
       </div>
     )
   }
@@ -96,7 +142,7 @@ export default function BillingPage() {
         </Link>
       ),
     },
-    { key: 'period', header: t('col.period'), sortable: true, sortValue: (r) => r.period, render: (r) => r.period },
+    { key: 'period', header: t('col.period'), sortable: true, sortValue: (r) => r.period, render: (r) => formatPeriod(r.period) },
     {
       key: 'total',
       header: t('col.total'),
@@ -115,13 +161,50 @@ export default function BillingPage() {
       <PageHeader
         eyebrow={t('uc.paymentStatements')}
         title={t('page.billing.title')}
-        subtitle={t('page.billing.subtitle')}
-        actions={
-          <button className="btn" onClick={generateDemo} disabled={generating}>
-            {generating ? t('common.generating') : t('common.generate')}
-          </button>
-        }
+        subtitle={isDemoMode ? `${t('page.billing.subtitle')} ${t('page.esign.demoNotice')}` : t('page.billing.subtitle')}
+        actions={canGenerateBilling ? (
+          <PageCreateToggle
+            open={generatorOpen}
+            panelId="billing-generate-panel"
+            openLabel={t('common.generate')}
+            closeLabel={t('common.cancel')}
+            onToggle={() => setGeneratorOpen((open) => !open)}
+          />
+        ) : undefined}
       />
+
+      {canGenerateBilling && <section className="card create-record-panel" id="billing-generate-panel" hidden={!generatorOpen} aria-labelledby="billing-generate-title">
+        <div className="card-header">
+          <div>
+            <h2 className="card-title" id="billing-generate-title">{t('billing.generateTitle')}</h2>
+            <p className="card-subtitle">{t('billing.generateDescription')}</p>
+          </div>
+        </div>
+        {(contracts.error || periods.error) && <div className="alert alert-error" role="alert">{contracts.error || periods.error}</div>}
+        <form className="form-grid create-record-form billing-generate-form" onSubmit={generateSelected}>
+          <div className="form-field">
+            <label htmlFor="billing-contract">{t('col.contract')}</label>
+            <select id="billing-contract" className="input" value={contractCode} onChange={(event) => setContractCode(event.target.value)} required disabled={contracts.loading}>
+              <option value="">{t('billing.selectContract')}</option>
+              {eligibleContracts.map((contract) => <option key={contract.id} value={contract.code}>{contract.code} — {contract.title}</option>)}
+            </select>
+            {!contracts.loading && eligibleContracts.length === 0 && <small className="form-hint">{t('billing.noEligibleContracts')}</small>}
+          </div>
+          <div className="form-field">
+            <label htmlFor="billing-period">{t('col.period')}</label>
+            <select id="billing-period" className="input" value={period} onChange={(event) => setPeriod(event.target.value)} required disabled={periods.loading || !contractCode}>
+              <option value="">{t('billing.selectPeriod')}</option>
+              {availablePeriods.map((item) => <option key={item.id} value={item.period}>{formatPeriod(item.period)} — {t(item.status === 'LOCKED' ? 'status.LOCKED' : 'status.RECONCILED')}</option>)}
+            </select>
+            {!periods.loading && availablePeriods.length === 0 && <small className="form-hint">{billablePeriods.length === 0 ? t('billing.noEligiblePeriods') : t('billing.noPeriodsLeft')}</small>}
+          </div>
+          <div>
+            <button className="btn" type="submit" disabled={generating || contracts.loading || periods.loading || !contractCode || !period}>
+              {generating ? t('common.generating') : t('common.generate')}
+            </button>
+          </div>
+        </form>
+      </section>}
 
       <div className="card">
         <div className="card-header">

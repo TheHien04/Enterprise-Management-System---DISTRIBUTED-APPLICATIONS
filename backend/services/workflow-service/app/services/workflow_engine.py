@@ -1,8 +1,9 @@
+import hashlib
+
 from udpt_common.assignee_map import resolve_assignee_user
 from udpt_common.audit_helper import log_audit
 from udpt_common.config_loader import load_json_config
 from udpt_common.deps import RequestUser
-from udpt_common.document_callbacks import notify_document_status
 from udpt_common.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from udpt_common.outbox import enqueue_domain_event
 
@@ -16,12 +17,8 @@ from app.schemas.workflow import WorkflowProgress, WorkflowStartRequest
 class WorkflowEngine:
     def __init__(self, repo: WorkflowRepository):
         self.repo = repo
-        self.definitions = {item["document_type"]: item for item in load_json_config("workflow_definitions.json")}
-        self.service_urls = {
-            "CONTRACT": settings.contract_service_url,
-            "APPENDIX": settings.contract_service_url,
-            "PRICE_LIST": settings.pricing_service_url,
-            "BILLING_SHEET": settings.billing_service_url,
+        self.definitions = {
+            item["document_type"]: item for item in load_json_config("workflow_definitions.json")
         }
 
     def _get_definition(self, document_type: str) -> dict:
@@ -36,14 +33,22 @@ class WorkflowEngine:
                 return step
         return None
 
-    async def start(self, payload: WorkflowStartRequest, idempotency_key: str | None = None) -> WorkflowInstance:
+    async def start(
+        self, payload: WorkflowStartRequest, idempotency_key: str | None = None
+    ) -> WorkflowInstance:
         if idempotency_key:
-            existing = await self.repo.get_by_idempotency_key(idempotency_key)
+            scoped_key = hashlib.sha256(
+                f"{payload.document_type}:{payload.document_id}:{idempotency_key}".encode()
+            ).hexdigest()
+            existing = await self.repo.get_by_idempotency_key(scoped_key)
             if existing:
                 return existing
+            idempotency_key = scoped_key
         existing = await self.repo.get_by_document(payload.document_type, payload.document_id)
         if existing and existing.status == "IN_PROGRESS":
-            raise ConflictError("Workflow already in progress for this document (double submit blocked)")
+            raise ConflictError(
+                "Workflow already in progress for this document (double submit blocked)"
+            )
         definition = self._get_definition(payload.document_type)
         first_step = definition["steps"][0]
         assignee_role = first_step["assignee_role"]
@@ -72,10 +77,21 @@ class WorkflowEngine:
         await self._emit_notification(workflow, "WORKFLOW_SUBMITTED")
         return workflow
 
-    async def get_progress(self, workflow_id) -> WorkflowProgress:
+    async def _assert_workflow_viewer(self, workflow: WorkflowInstance, user: RequestUser) -> None:
+        if user.has_role("ADMIN") or user.user_id in {
+            workflow.submitted_by,
+            workflow.current_assignee_user_id,
+        }:
+            return
+        logs = await self.repo.list_logs_by_document(workflow.document_type, workflow.document_id)
+        if not any(log.actor_id == user.user_id for log in logs):
+            raise ForbiddenError("You are not a participant in this workflow")
+
+    async def get_progress(self, workflow_id, user: RequestUser) -> WorkflowProgress:
         workflow = await self.repo.get_by_id(workflow_id)
         if not workflow:
             raise NotFoundError("Workflow not found")
+        await self._assert_workflow_viewer(workflow, user)
         definition = self._get_definition(workflow.document_type)
         steps = definition["steps"]
         completed = list(range(1, workflow.current_step_num))
@@ -95,10 +111,22 @@ class WorkflowEngine:
     async def inbox(self, role: str, user_id: str | None = None):
         return await self.repo.list_inbox(role, user_id=user_id)
 
-    async def approve(self, workflow_id, user: RequestUser, comment: str | None = None, expected_version: int | None = None):
+    async def approve(
+        self,
+        workflow_id,
+        user: RequestUser,
+        comment: str | None = None,
+        expected_version: int | None = None,
+    ):
         return await self._advance(workflow_id, user, "APPROVE", comment, expected_version)
 
-    async def reject(self, workflow_id, user: RequestUser, comment: str | None = None, expected_version: int | None = None):
+    async def reject(
+        self,
+        workflow_id,
+        user: RequestUser,
+        comment: str | None = None,
+        expected_version: int | None = None,
+    ):
         if not comment or not comment.strip():
             raise ValidationError("Comment is required when rejecting (APR-03)")
         workflow = await self._get_workflow(workflow_id, expected_version)
@@ -118,13 +146,9 @@ class WorkflowEngine:
                 comment=comment,
             )
         )
-        await notify_document_status(
-            document_type=workflow.document_type,
-            document_id=workflow.document_id,
-            workflow_status="REJECTED",
-            service_urls=self.service_urls,
-        )
+        await self.repo.enqueue_status_delivery(workflow)
         await log_audit(
+            service_name="workflow-service",
             entity_type="WORKFLOW",
             entity_id=str(workflow.id),
             action="REJECT",
@@ -134,10 +158,14 @@ class WorkflowEngine:
             audit_service_url=settings.audit_service_url,
         )
         await self._emit_notification(workflow, "WORKFLOW_REJECTED")
-        return workflow
+        return await self.repo.refresh_updated_at_for_response(workflow)
 
     async def request_revision(
-        self, workflow_id, user: RequestUser, comment: str | None = None, expected_version: int | None = None
+        self,
+        workflow_id,
+        user: RequestUser,
+        comment: str | None = None,
+        expected_version: int | None = None,
     ):
         if not comment or not comment.strip():
             raise ValidationError("Comment is required when requesting revision (APR-03)")
@@ -158,13 +186,9 @@ class WorkflowEngine:
                 comment=comment,
             )
         )
-        await notify_document_status(
-            document_type=workflow.document_type,
-            document_id=workflow.document_id,
-            workflow_status="REVISION_REQUESTED",
-            service_urls=self.service_urls,
-        )
+        await self.repo.enqueue_status_delivery(workflow)
         await log_audit(
+            service_name="workflow-service",
             entity_type="WORKFLOW",
             entity_id=str(workflow.id),
             action="REQUEST_REVISION",
@@ -174,10 +198,15 @@ class WorkflowEngine:
             audit_service_url=settings.audit_service_url,
         )
         await self._emit_notification(workflow, "WORKFLOW_REVISION_REQUESTED")
-        return workflow
+        return await self.repo.refresh_updated_at_for_response(workflow)
 
     async def _advance(
-        self, workflow_id, user: RequestUser, action: str, comment: str | None, expected_version: int | None
+        self,
+        workflow_id,
+        user: RequestUser,
+        action: str,
+        comment: str | None,
+        expected_version: int | None,
     ):
         workflow = await self._get_workflow(workflow_id, expected_version)
         self._assert_assignee(workflow, user)
@@ -201,19 +230,17 @@ class WorkflowEngine:
         if next_step:
             workflow.current_step_num = next_step_num
             workflow.current_assignee_role = next_step["assignee_role"]
-            workflow.current_assignee_user_id = resolve_assignee_user(next_step["assignee_role"], workflow.submitted_by)
+            workflow.current_assignee_user_id = resolve_assignee_user(
+                next_step["assignee_role"], workflow.submitted_by
+            )
             await self._emit_notification(workflow, "WORKFLOW_STEP_ADVANCED")
         else:
             workflow.status = "APPROVED"
             workflow.current_assignee_role = None
             workflow.current_assignee_user_id = None
-            await notify_document_status(
-                document_type=workflow.document_type,
-                document_id=workflow.document_id,
-                workflow_status="APPROVED",
-                service_urls=self.service_urls,
-            )
+            await self.repo.enqueue_status_delivery(workflow)
             await log_audit(
+                service_name="workflow-service",
                 entity_type="WORKFLOW",
                 entity_id=str(workflow.id),
                 action="APPROVE",
@@ -222,7 +249,7 @@ class WorkflowEngine:
                 audit_service_url=settings.audit_service_url,
             )
             await self._emit_notification(workflow, "WORKFLOW_APPROVED")
-        return workflow
+        return await self.repo.refresh_updated_at_for_response(workflow)
 
     async def _get_workflow(self, workflow_id, expected_version: int | None = None):
         workflow = await self.repo.get_by_id_for_update(workflow_id)
@@ -237,14 +264,20 @@ class WorkflowEngine:
     def _assert_assignee(self, workflow: WorkflowInstance, user: RequestUser):
         required_role = workflow.current_assignee_role
         if required_role and not user.has_role(required_role):
-            raise ForbiddenError(f"Only role {required_role} can action this workflow step (APR-01)")
+            raise ForbiddenError(
+                f"Only role {required_role} can action this workflow step (APR-01)"
+            )
         assignee_user = workflow.current_assignee_user_id
         if assignee_user and user.user_id != assignee_user:
             raise ForbiddenError(
                 f"Only assignee {assignee_user} can action this step — not {user.user_id} (APR-01)"
             )
 
-    async def get_document_history(self, document_type: str, document_id: str):
+    async def get_document_history(self, document_type: str, document_id: str, user: RequestUser):
+        workflow = await self.repo.get_by_document(document_type, document_id)
+        if not workflow:
+            raise NotFoundError("Workflow not found")
+        await self._assert_workflow_viewer(workflow, user)
         return await self.repo.list_logs_by_document(document_type, document_id)
 
     async def _emit_notification(self, workflow: WorkflowInstance, event_type: str) -> None:

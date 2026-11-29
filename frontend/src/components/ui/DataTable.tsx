@@ -90,6 +90,7 @@ export default function DataTable<T>({
             {Icons.search}
             <input
               className="input search-input"
+              aria-label={resolvedSearchPlaceholder}
               placeholder={resolvedSearchPlaceholder}
               value={query}
               onChange={(e) => {
@@ -98,7 +99,7 @@ export default function DataTable<T>({
               }}
             />
           </div>
-          <span className="datatable-count">
+            <span className="datatable-count" role="status" aria-atomic="true">
             {filtered.length} {t('pagination.records')}
           </span>
         </div>
@@ -121,11 +122,30 @@ export default function DataTable<T>({
                     <th
                       key={col.key}
                       className={col.sortable ? 'sortable' : undefined}
-                      onClick={() => toggleSort(col.key, col.sortable)}
+                      aria-sort={
+                        sortKey === col.key
+                          ? sortDir === 'asc'
+                            ? 'ascending'
+                            : 'descending'
+                          : undefined
+                      }
                     >
-                      <span>{col.header}</span>
-                      {col.sortable && sortKey === col.key && (
-                        <span className="sort-indicator">{sortDir === 'asc' ? '↑' : '↓'}</span>
+                      {col.sortable ? (
+                        <button
+                          type="button"
+                          className="table-sort-trigger"
+                          aria-label={`Sort by ${col.header}`}
+                          onClick={() => toggleSort(col.key, col.sortable)}
+                        >
+                          <span>{col.header}</span>
+                          {sortKey === col.key && (
+                            <span className="sort-indicator" aria-hidden="true">
+                              {sortDir === 'asc' ? '↑' : '↓'}
+                            </span>
+                          )}
+                        </button>
+                      ) : (
+                        <span>{col.header}</span>
                       )}
                     </th>
                   ))}

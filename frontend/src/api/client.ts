@@ -1,4 +1,6 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080'
+import { clearAccessToken, getAccessToken } from '@/auth/tokenStore'
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? ''
 
 export class ApiError extends Error {
   status: number
@@ -45,7 +47,7 @@ export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const token = localStorage.getItem('access_token')
+  const token = getAccessToken()
   const headers = new Headers(options.headers)
   if (!headers.has('Content-Type') && options.body != null) {
     headers.set('Content-Type', 'application/json')
@@ -60,13 +62,17 @@ export async function apiRequest<T>(
     })
   } catch {
     throw new ApiError(
-      `Cannot reach API at ${API_BASE_URL}. Is the gateway running?`,
+      `Cannot reach API at ${API_BASE_URL || 'the current origin'}. Is the gateway running?`,
       0,
       'NETWORK_ERROR',
     )
   }
 
   if (!response.ok) {
+    if (response.status === 401) {
+      clearAccessToken()
+      window.dispatchEvent(new Event('udpt:auth-expired'))
+    }
     let message = `Request failed (${response.status})`
     let code: string | undefined
     try {

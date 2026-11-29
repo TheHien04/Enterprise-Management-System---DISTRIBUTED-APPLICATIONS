@@ -257,7 +257,7 @@ export default function ApprovalsPage() {
           ))}
         </div>
 
-        {inbox.error && <div className="alert alert-error">{inbox.error}</div>}
+        {inbox.error && <div className="alert alert-error" role="alert">{inbox.error}</div>}
         {inbox.loading ? (
           <TableSkeleton rows={4} />
         ) : (
@@ -283,11 +283,17 @@ export default function ApprovalsPage() {
       </div>
 
       {drawerItem && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setDrawerItem(null)}>
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="activity-drawer-title"
+          onClick={() => setDrawerItem(null)}
+        >
           <div className="card modal-card modal-card-wide" onClick={(e) => e.stopPropagation()}>
             <div className="card-header">
               <div>
-                <h3 className="card-title">{t('activity.title')}</h3>
+                <h3 id="activity-drawer-title" className="card-title">{t('activity.title')}</h3>
                 <p className="card-subtitle">
                   {drawerItem.document_type.replace(/_/g, ' ')} · {drawerItem.document_id.slice(0, 8)}…
                 </p>

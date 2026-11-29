@@ -7,6 +7,8 @@ import logging
 from datetime import date, timedelta
 
 import httpx
+from udpt_common.event_ids import stable_source_event_id
+from udpt_common.internal_auth import signed_internal_headers
 
 from app.core.config import settings
 from app.db.session import SessionLocal
@@ -23,6 +25,12 @@ async def _post_notification(client: httpx.AsyncClient, payload: dict) -> bool:
         response = await client.post(
             f"{settings.notification_service_url}/api/v1/notifications",
             json=payload,
+            headers=signed_internal_headers(
+                "contract-service",
+                method="POST",
+                path="/api/v1/notifications",
+                json_body=payload,
+            ),
         )
         return response.status_code < 400
     except httpx.HTTPError as exc:
@@ -53,13 +61,21 @@ async def emit_expiry_notifications(session) -> int:
                     "body": f"{contract.code} expires in {days_left} day(s) on {contract.effective_to}",
                     "event_type": "CONTRACT_EXPIRING",
                     "reference_id": str(contract.id),
+                    "source_event_id": stable_source_event_id(
+                        "CONTRACT_EXPIRING", str(contract.id), contract.effective_to.isoformat()
+                    ),
                 },
             )
             if ok:
                 sent += 1
 
         try:
-            response = await client.get(f"{settings.pricing_service_url}/api/v1/price-lists")
+            response = await client.get(
+                f"{settings.pricing_service_url}/api/v1/price-lists",
+                headers=signed_internal_headers(
+                    "contract-service", method="GET", path="/api/v1/price-lists"
+                ),
+            )
             if response.status_code < 400:
                 for pl in response.json().get("data") or []:
                     if pl.get("status") not in {"EFFECTIVE", "APPROVED"}:
@@ -79,6 +95,11 @@ async def emit_expiry_notifications(session) -> int:
                             ),
                             "event_type": "PRICE_LIST_EXPIRING",
                             "reference_id": str(pl.get("id")),
+                            "source_event_id": stable_source_event_id(
+                                "PRICE_LIST_EXPIRING",
+                                str(pl.get("id")),
+                                effective_to.isoformat(),
+                            ),
                         },
                     )
                     if ok:

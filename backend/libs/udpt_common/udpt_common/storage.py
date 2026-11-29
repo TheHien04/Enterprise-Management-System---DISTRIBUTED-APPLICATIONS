@@ -33,7 +33,9 @@ def upload_bytes(
 ) -> str:
     client = get_minio_client(endpoint, access_key, secret_key, secure)
     ensure_bucket(client, bucket)
-    client.put_object(bucket, object_name, io.BytesIO(data), length=len(data), content_type=content_type)
+    client.put_object(
+        bucket, object_name, io.BytesIO(data), length=len(data), content_type=content_type
+    )
     return f"minio://{bucket}/{object_name}"
 
 
@@ -57,6 +59,8 @@ def upload_demo_file(
         bucket=bucket,
         object_name=object_name,
         data=payload,
-        content_type="application/pdf" if file_name.endswith(".pdf") else "application/octet-stream",
+        content_type="application/pdf"
+        if file_name.endswith(".pdf")
+        else "application/octet-stream",
         secure=secure,
     )

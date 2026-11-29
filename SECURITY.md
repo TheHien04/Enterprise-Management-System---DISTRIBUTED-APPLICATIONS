@@ -22,5 +22,10 @@ The following are intentional for a local demo environment and should not be tre
 
 - Demo credentials where password equals username
 - Local JWT secrets from `.env.example`
+- Simulated e-sign completion when `DEMO_MODE=true`
 - No SSO / MFA
 - Compose-oriented networking without multi-region disaster recovery
+
+Do not deploy the checked-in demo configuration with real users or data. Review [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) and close its environment-specific gates first.
+
+The API Gateway has a fail-fast `ENV=production` configuration check. It refuses demo authentication, debug mode, sample JWT secrets, non-HTTPS CORS origins, insecure OIDC transport, and Redis URLs without TLS and authentication. This check prevents a few unsafe configurations from starting; it does not validate service-to-service secrets, the identity-provider tenant, e-sign credentials, Kubernetes policy, provider behavior, or deployment operations.

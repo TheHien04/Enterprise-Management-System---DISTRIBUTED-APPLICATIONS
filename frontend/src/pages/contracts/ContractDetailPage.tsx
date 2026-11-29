@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { contractsApi, customersApi, workflowsApi } from '@/api/modules'
 import { useAsync } from '@/hooks/useAsync'
 import { useToast } from '@/context/ToastContext'
+import { useAuth } from '@/context/AuthContext'
 import { useLocale } from '@/context/LocaleContext'
 import { DetailSkeleton, PageHeader, StatusBadge } from '@/components/ui'
 import ActivityTimeline from '@/components/ui/ActivityTimeline'
@@ -42,6 +43,8 @@ export default function ContractDetailPage() {
   const navigate = useNavigate()
   const { showToast } = useToast()
   const { t, locale } = useLocale()
+  const { hasRole } = useAuth()
+  const canSubmitContract = hasRole('SALES_STAFF', 'ADMIN')
   const [submitting, setSubmitting] = useState(false)
   const [activityRefresh, setActivityRefresh] = useState(0)
 
@@ -122,7 +125,7 @@ export default function ContractDetailPage() {
         title={c.code}
         subtitle={c.title || t('page.contracts.subtitle')}
         actions={
-          c.status === 'DRAFT' ? (
+          canSubmitContract && c.status === 'DRAFT' ? (
             <button className="btn" disabled={submitting} onClick={handleSubmit}>
               {submitting ? t('common.submitting') : t('common.submit')}
             </button>

@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification-service
+  namespace: udpt
+  labels:
+    app: notification-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: notification-service
+  template:
+    metadata:
+      labels:
+        app: notification-service
+    spec:
+      initContainers:
+        - name: wait-for-database
+          image: postgres:16-alpine
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              until PGPASSWORD="$DATABASE_PASSWORD" psql -h postgres -U "$DATABASE_USER" -d notification_db -tAc 'SELECT 1' >/dev/null 2>&1; do
+                sleep 2
+              done
+          env:
+            - name: DATABASE_USER
+              value: notification_app
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: NOTIFICATION_DB_PASSWORD
+      containers:
+        - name: notification-service
+          image: udpt-notification-service:latest
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - containerPort: 8006
+          env:
+            - name: GATEWAY_ASSERTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: udpt-auth-secret
+                  key: GATEWAY_ASSERTION_KEY_NOTIFICATION_SERVICE
+            - name: DEMO_MODE
+              value: "false"
+            - name: INTERNAL_AUTH_KEY_CONTRACT_SERVICE
+              valueFrom:
+                secretKeyRef:
+                  name: udpt-auth-secret
+                  key: INTERNAL_AUTH_KEY_CONTRACT_SERVICE
+            - name: CONFIG_DIR
+              value: /config
+            - name: DATABASE_USER
+              value: notification_app
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: NOTIFICATION_DB_PASSWORD
+            - name: DATABASE_URL
+              value: postgresql+psycopg://$(DATABASE_USER):$(DATABASE_PASSWORD)@postgres:5432/notification_db
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: redis-secret
+                  key: REDIS_PASSWORD
+            - name: REDIS_URL
+              value: redis://:$(REDIS_PASSWORD)@redis:6379/0
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: kafka:9092
+          volumeMounts:
+            - name: app-config
+              mountPath: /config
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8006
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health/ready
+              port: 8006
+            initialDelaySeconds: 15
+            periodSeconds: 5
+      volumes:
+        - name: app-config
+          configMap:
+            name: udpt-app-config

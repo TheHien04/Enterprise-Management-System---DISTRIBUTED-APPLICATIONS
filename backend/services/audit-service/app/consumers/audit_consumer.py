@@ -24,6 +24,7 @@ async def handle_domain_event(event_type: str | None, payload: dict) -> None:
                 before_state=payload.get("before_state"),
                 after_state=payload.get("after_state"),
                 note=payload.get("note") or payload.get("body"),
+                source_event_id=payload.get("_event_id"),
             )
         )
         await session.commit()

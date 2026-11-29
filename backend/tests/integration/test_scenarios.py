@@ -1,9 +1,11 @@
-"""Integration scenarios SC-01 through SC-10 from config/seed_data.json."""
+"""Integration scenarios SC-01 through SC-12 from backend/tests/fixtures/scenarios.json."""
 
 from __future__ import annotations
 
 import asyncio
+import os
 import uuid
+from pathlib import Path
 
 import pytest
 
@@ -16,8 +18,52 @@ from backend.tests.conftest import (
     lock_billing_period,
     submit_contract,
 )
+from backend.tests.testing_utils import skip_or_fail
 
 pytestmark = pytest.mark.integration
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+
+async def _compose(*args: str) -> None:
+    compose_args = []
+    project = os.getenv("UDPT_COMPOSE_PROJECT")
+    override = os.getenv("UDPT_COMPOSE_OVERRIDE")
+    if project:
+        compose_args.extend(["-p", project, "-f", "docker-compose.yml"])
+    if override:
+        compose_args.extend(["-f", override])
+    process = await asyncio.create_subprocess_exec(
+        "docker",
+        "compose",
+        *compose_args,
+        *args,
+        cwd=PROJECT_ROOT,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=60)
+    assert process.returncode == 0, (
+        f"docker compose {' '.join(args)} failed: "
+        f"{stdout.decode(errors='replace')} {stderr.decode(errors='replace')}"
+    )
+
+
+async def _wait_for_billing_approval(client, headers, sheet_id: str) -> dict:
+    """Wait for the durable workflow callback's documented eventual consistency window."""
+    deadline = asyncio.get_running_loop().time() + 15
+    last_status = "unknown"
+    while asyncio.get_running_loop().time() < deadline:
+        response = await client.get(f"/api/v1/billing/billing-sheets/{sheet_id}", headers=headers)
+        if response.status_code == 200:
+            sheet = response.json()["data"]
+            last_status = sheet.get("approval_status", "unknown")
+            if last_status == "APPROVED":
+                return sheet
+        await asyncio.sleep(0.2)
+    raise AssertionError(
+        f"Workflow approval callback was not delivered within 15 seconds; "
+        f"last billing approval status was {last_status}"
+    )
 
 
 @pytest.mark.asyncio
@@ -25,9 +71,7 @@ async def test_sc01_submit_contract_without_attachment(http_client, sale01_heade
     """SC-01: Submit contract without attachment -> HTTP 422."""
     customers_response = await http_client.get("/api/v1/customers/", headers=sale01_headers)
     customers_response.raise_for_status()
-    customer = next(
-        c for c in customers_response.json()["data"] if c.get("status") == "ACTIVE"
-    )
+    customer = next(c for c in customers_response.json()["data"] if c.get("status") == "ACTIVE")
 
     create_response = await http_client.post(
         "/api/v1/contracts/",
@@ -108,7 +152,9 @@ async def test_sc04_snapshot_unit_price_unchanged_after_price_list_update(
         assert generate_response.status_code == 200, generate_response.text
         sheet = generate_response.json()["data"]
 
-    snapshots_before = {item["service_code"]: item["snapshot_unit_price"] for item in sheet["items"]}
+    snapshots_before = {
+        item["service_code"]: item["snapshot_unit_price"] for item in sheet["items"]
+    }
 
     lists_response = await http_client.get(
         "/api/v1/pricing/price-lists",
@@ -196,7 +242,7 @@ async def test_sc05_concurrent_approve_one_conflict(http_client, sale01_headers)
     progress_response.raise_for_status()
     version = progress_response.json()["data"]["workflow"]["version"]
 
-    sale_headers = await auth_headers(http_client, "sale01")
+    sale_headers = await auth_headers(http_client, "sale02")
 
     async def approve_once() -> int:
         response = await http_client.post(
@@ -218,19 +264,61 @@ async def test_sc06_esign_fail_signing_status_failed(
 ):
     """SC-06: E-sign callback FAILED -> signing_status=FAILED, retry allowed."""
     await ensure_active_contract(http_client, sale01_headers, "HD2026001")
-    await ensure_billing_period(http_client, sale01_headers, "2026-08")
+    sheets_response = await http_client.get(
+        "/api/v1/billing/billing-sheets",
+        headers=account01_headers,
+        params={"contract_code": "HD2026001"},
+    )
+    sheets_response.raise_for_status()
+    sheets_by_period = {sheet["period"]: sheet for sheet in sheets_response.json()["data"]}
+    period = next(
+        (
+            f"2026-{month:02d}"
+            for month in range(7, 13)
+            if f"2026-{month:02d}" not in sheets_by_period
+            or sheets_by_period[f"2026-{month:02d}"]["signing_status"] != "SIGNED"
+        ),
+        None,
+    )
+    if period is None:
+        skip_or_fail("All course-demo billing periods for the e-sign scenario are already signed")
+
+    if period not in sheets_by_period:
+        ops_headers = await auth_headers(http_client, "ops01")
+        await ensure_billing_period(http_client, sale01_headers, period, lock=False)
+        volume_response = await http_client.get(
+            "/api/v1/operations/volumes",
+            headers=ops_headers,
+            params={"contract_code": "HD2026001", "period": period},
+        )
+        volume_response.raise_for_status()
+        if not volume_response.json()["data"]:
+            create_volume = await http_client.post(
+                "/api/v1/operations/volumes",
+                headers=ops_headers,
+                json={
+                    "contract_code": "HD2026001",
+                    "service_code": "DV003",
+                    "quantity": 1,
+                    "record_date": f"{period}-15",
+                    "period": period,
+                    "location_code": "VNSGN",
+                },
+            )
+            assert create_volume.status_code == 200, create_volume.text
+        await lock_billing_period(http_client, sale01_headers, period)
 
     generate_response = await http_client.post(
         "/api/v1/billing/billing-sheets/generate",
         headers=account01_headers,
-        params={"contract_code": "HD2026001", "period": "2026-08", "tax_rate": 0},
+        params={"contract_code": "HD2026001", "period": period, "tax_rate": 0},
     )
     if generate_response.status_code == 409:
         sheets = (
             await http_client.get(
                 "/api/v1/billing/billing-sheets",
                 headers=account01_headers,
-                params={"contract_code": "HD2026001", "period": "2026-08"},
+                params={"contract_code": "HD2026001", "period": period},
             )
         ).json()["data"]
         sheet = sheets[0]
@@ -239,15 +327,6 @@ async def test_sc06_esign_fail_signing_status_failed(
         sheet = generate_response.json()["data"]
 
     sheet_id = sheet["id"]
-    # Legacy rows may still be FAILED+REVISION_REQUESTED from older PAY-07 behavior.
-    if sheet.get("signing_status") == "FAILED" and sheet.get("approval_status") == "APPROVED":
-        retry = await http_client.post(
-            f"/api/v1/billing/billing-sheets/{sheet_id}/send-esign",
-            headers=account01_headers,
-        )
-        assert retry.status_code == 200, retry.text
-        return
-
     if sheet.get("approval_status") == "REVISION_REQUESTED":
         reconcile_response = await http_client.post(
             f"/api/v1/billing/billing-sheets/{sheet_id}/reconcile",
@@ -290,14 +369,11 @@ async def test_sc06_esign_fail_signing_status_failed(
         assert match, "Billing workflow not found"
         workflow_id = match["id"]
         if match.get("current_assignee_role") == "ACCOUNTING":
-            assert (await approve_workflow(http_client, "account01", workflow_id)).status_code == 200
+            assert (
+                await approve_workflow(http_client, "account01", workflow_id)
+            ).status_code == 200
         assert (await approve_workflow(http_client, "director01", workflow_id)).status_code == 200
-        sheet = (
-            await http_client.get(
-                f"/api/v1/billing/billing-sheets/{sheet_id}",
-                headers=account01_headers,
-            )
-        ).json()["data"]
+        sheet = await _wait_for_billing_approval(http_client, account01_headers, sheet_id)
 
     if sheet.get("signing_status") in {"NONE", "FAILED", "CANCELLED"}:
         esign_response = await http_client.post(
@@ -316,6 +392,14 @@ async def test_sc06_esign_fail_signing_status_failed(
     assert sheet["signing_status"] == "FAILED"
     assert sheet["approval_status"] == "APPROVED"
 
+    repeated_failure = await http_client.post(
+        f"/api/v1/billing/billing-sheets/{sheet_id}/complete-esign",
+        headers=account01_headers,
+        params={"success": False},
+    )
+    assert repeated_failure.status_code == 200, repeated_failure.text
+    assert repeated_failure.json()["data"]["signing_status"] == "FAILED"
+
     retry_response = await http_client.post(
         f"/api/v1/billing/billing-sheets/{sheet_id}/send-esign",
         headers=account01_headers,
@@ -323,50 +407,133 @@ async def test_sc06_esign_fail_signing_status_failed(
     assert retry_response.status_code == 200, retry_response.text
     assert retry_response.json()["data"]["signing_status"] == "SIGNING"
 
+    session_response = await http_client.post(
+        "/api/v1/esign/signing-sessions/start",
+        headers=account01_headers,
+        json={"document_type": "BILLING_SHEET", "document_id": sheet_id},
+    )
+    assert session_response.status_code == 200, session_response.text
+    session_id = session_response.json()["data"]["id"]
+
+    completed = await http_client.post(
+        f"/api/v1/esign/signing-sessions/{session_id}/complete",
+        headers=account01_headers,
+        json={"success": True},
+    )
+    assert completed.status_code == 200, completed.text
+    assert completed.json()["data"]["status"] == "SIGNED"
+
+    repeated_completion = await http_client.post(
+        f"/api/v1/esign/signing-sessions/{session_id}/complete",
+        headers=account01_headers,
+        json={"success": True},
+    )
+    assert repeated_completion.status_code == 200, repeated_completion.text
+    assert repeated_completion.json()["data"]["status"] == "SIGNED"
+
+    billing_after_callback = await http_client.get(
+        f"/api/v1/billing/billing-sheets/{sheet_id}",
+        headers=account01_headers,
+    )
+    assert billing_after_callback.status_code == 200, billing_after_callback.text
+    assert billing_after_callback.json()["data"]["signing_status"] == "SIGNED"
+
+    exposed_internal_route = await http_client.post(
+        f"/api/v1/billing/internal/billing-sheets/{sheet_id}/complete-esign",
+        headers=account01_headers,
+        params={"success": True},
+    )
+    assert exposed_internal_route.status_code == 403
+
 
 @pytest.mark.asyncio
-async def test_sc07_outbox_and_notification_resilience(http_client, sale01_headers):
-    """SC-07: Business submit OK; outbox records events; notification service remains healthy (APR-07)."""
+async def test_sc07_outbox_and_notification_resilience(
+    http_client, sale01_headers, director01_headers
+):
+    """SC-07: Submit succeeds during notification outage; Kafka delivers after recovery (APR-07)."""
+    notification_health_url = "/api/v1/notifications/health"
+    healthy_response = await http_client.get(notification_health_url, headers=sale01_headers)
+    assert healthy_response.status_code == 200, healthy_response.text
+
     before_stats = (
-        await http_client.get("/api/v1/workflows/outbox/stats", headers=sale01_headers)
+        await http_client.get("/api/v1/workflows/outbox/stats", headers=director01_headers)
     ).json()["data"]
     before_total = int(before_stats.get("pending", 0)) + int(before_stats.get("published", 0))
 
-    customers_response = await http_client.get("/api/v1/customers/", headers=sale01_headers)
-    customers_response.raise_for_status()
-    customer = next(c for c in customers_response.json()["data"] if c.get("status") == "ACTIVE")
+    service_stopped = False
+    workflow_id = None
+    try:
+        await _compose("stop", "--timeout", "5", "notification-service")
+        service_stopped = True
 
-    contract_code = f"HD-SC07-{uuid.uuid4().hex[:8]}"
-    create_response = await http_client.post(
-        "/api/v1/contracts/",
-        headers=sale01_headers,
-        json={
-            "code": contract_code,
-            "customer_id": customer["id"],
-            "effective_from": "2026-07-01",
-            "effective_to": "2026-12-31",
-            "total_value": 1000000,
-        },
-    )
-    assert create_response.status_code == 200, create_response.text
-    contract = create_response.json()["data"]
-    await add_contract_attachment(http_client, sale01_headers, contract["id"])
-    submit_response = await submit_contract(http_client, sale01_headers, contract["id"])
-    assert submit_response.status_code == 200, submit_response.text
-    assert submit_response.json()["data"].get("workflow_id"), "Business flow must succeed even if notify lags"
+        for _ in range(15):
+            unavailable = await http_client.get(notification_health_url, headers=sale01_headers)
+            if unavailable.status_code != 200:
+                break
+            await asyncio.sleep(1)
+        assert unavailable.status_code != 200, "Notification service did not stop"
+        assert unavailable.status_code == 503, unavailable.text
+        assert unavailable.json()["error"]["code"] in {
+            "UPSTREAM_TIMEOUT",
+            "UPSTREAM_UNAVAILABLE",
+        }
 
-    after_stats = (
-        await http_client.get("/api/v1/workflows/outbox/stats", headers=sale01_headers)
-    ).json()["data"]
-    after_total = int(after_stats.get("pending", 0)) + int(after_stats.get("published", 0))
-    assert after_total >= before_total + 1, (
-        f"Outbox must retain domain events after submit (before={before_total}, after={after_total})"
-    )
+        customers_response = await http_client.get("/api/v1/customers/", headers=sale01_headers)
+        customers_response.raise_for_status()
+        customer = next(c for c in customers_response.json()["data"] if c.get("status") == "ACTIVE")
 
-    notify_response = await http_client.get("/api/v1/notifications/health", headers=sale01_headers)
-    assert notify_response.status_code == 200
-    body = notify_response.json()
-    assert body.get("status") in {"ok", "degraded"} or body.get("success") is True
+        create_response = await http_client.post(
+            "/api/v1/contracts/",
+            headers=sale01_headers,
+            json={
+                "code": f"HD-SC07-{uuid.uuid4().hex[:8]}",
+                "customer_id": customer["id"],
+                "effective_from": "2026-07-01",
+                "effective_to": "2026-12-31",
+                "total_value": 1000000,
+            },
+        )
+        assert create_response.status_code == 200, create_response.text
+        contract = create_response.json()["data"]
+        await add_contract_attachment(http_client, sale01_headers, contract["id"])
+        submit_response = await submit_contract(http_client, sale01_headers, contract["id"])
+        assert submit_response.status_code == 200, submit_response.text
+        workflow_id = submit_response.json()["data"].get("workflow_id")
+        assert workflow_id, "Business flow must succeed while notifications are unavailable"
+
+        after_stats = (
+            await http_client.get("/api/v1/workflows/outbox/stats", headers=director01_headers)
+        ).json()["data"]
+        after_total = int(after_stats.get("pending", 0)) + int(after_stats.get("published", 0))
+        assert after_total >= before_total + 1, (
+            f"Outbox must record events after submit (before={before_total}, after={after_total})"
+        )
+    finally:
+        if service_stopped:
+            await _compose("start", "notification-service")
+
+    assert workflow_id, "Workflow was not created during notification outage"
+    for _ in range(60):
+        notify_health = await http_client.get(notification_health_url, headers=sale01_headers)
+        if notify_health.status_code == 200:
+            break
+        await asyncio.sleep(1)
+    assert notify_health.status_code == 200, "Notification service did not recover"
+
+    sale02_headers = await auth_headers(http_client, "sale02")
+    for _ in range(60):
+        response = await http_client.get("/api/v1/notifications", headers=sale02_headers)
+        response.raise_for_status()
+        notifications = response.json()["data"]
+        if any(
+            item.get("event_type") == "WORKFLOW_SUBMITTED"
+            and item.get("reference_id") == workflow_id
+            for item in notifications
+        ):
+            break
+        await asyncio.sleep(1)
+    else:
+        raise AssertionError("Kafka did not deliver the retained workflow event after recovery")
 
 
 @pytest.mark.asyncio
@@ -402,16 +569,23 @@ async def test_sc08_wrong_assignee_approve_forbidden(http_client, sale01_headers
     )
     assert wrong_role.status_code == 403
     assert wrong_role.json()["error"]["code"] == "FORBIDDEN"
+    hidden_workflow = await http_client.get(
+        f"/api/v1/workflows/{workflow_id}", headers=legal01_headers
+    )
+    assert hidden_workflow.status_code == 403
 
-    # Same role, wrong user (sale02 is SALES_STAFF but assignee is sale01)
-    sale02_headers = await auth_headers(http_client, "sale02")
+    # Same role, wrong user (sale01 submitted, so sale02 is assigned as independent reviewer).
+    sale01_wrong_assignee = await auth_headers(http_client, "sale01")
     wrong_user = await http_client.post(
         f"/api/v1/workflows/{workflow_id}/approve",
-        headers=sale02_headers,
+        headers=sale01_wrong_assignee,
         json={"comment": "Same role, wrong assignee"},
     )
     assert wrong_user.status_code == 403
     assert wrong_user.json()["error"]["code"] == "FORBIDDEN"
+
+    correct_assignee = await approve_workflow(http_client, "sale02", workflow_id)
+    assert correct_assignee.status_code == 200, correct_assignee.text
 
 
 @pytest.mark.asyncio
@@ -419,9 +593,7 @@ async def test_sc09_idempotency_key_double_submit(http_client, sale01_headers):
     """SC-09: Submit twice with same idempotency key -> single workflow instance."""
     customers_response = await http_client.get("/api/v1/customers/", headers=sale01_headers)
     customers_response.raise_for_status()
-    customer = next(
-        c for c in customers_response.json()["data"] if c.get("status") == "ACTIVE"
-    )
+    customer = next(c for c in customers_response.json()["data"] if c.get("status") == "ACTIVE")
 
     contract_code = f"HD-SC09-{uuid.uuid4().hex[:8]}"
     create_response = await http_client.post(
@@ -440,14 +612,22 @@ async def test_sc09_idempotency_key_double_submit(http_client, sale01_headers):
 
     await add_contract_attachment(http_client, sale01_headers, contract["id"])
     idempotency_key = f"sc09-{uuid.uuid4().hex}"
-    first = await submit_contract(
-        http_client, sale01_headers, contract["id"], idempotency_key=idempotency_key
+    first, second = await asyncio.gather(
+        submit_contract(
+            http_client, sale01_headers, contract["id"], idempotency_key=idempotency_key
+        ),
+        submit_contract(
+            http_client, sale01_headers, contract["id"], idempotency_key=idempotency_key
+        ),
     )
-    second = await submit_contract(
-        http_client, sale01_headers, contract["id"], idempotency_key=idempotency_key
+    mismatched_retry = await http_client.post(
+        f"/api/v1/contracts/{contract['id']}/submit",
+        headers={**sale01_headers, "X-Idempotency-Key": idempotency_key},
+        json={"changed": True},
     )
     assert first.status_code == 200, first.text
     assert second.status_code == 200, second.text
+    assert mismatched_retry.status_code == 409, mismatched_retry.text
     assert first.json()["data"]["workflow_id"] == second.json()["data"]["workflow_id"]
 
     history_response = await http_client.get(
@@ -501,7 +681,7 @@ async def test_sc10_bill_sep_2026_uses_warehouse_price_120000(
         )
         volumes_response.raise_for_status()
         if not volumes_response.json()["data"]:
-            pytest.skip(f"Period {period} locked without volume data")
+            skip_or_fail(f"Period {period} locked without volume data")
     else:
         await lock_billing_period(http_client, sale01_headers, period)
 
@@ -531,3 +711,197 @@ async def test_sc10_bill_sep_2026_uses_warehouse_price_120000(
     assert warehouse_line["snapshot_unit_price"] == 120000
     assert warehouse_line["unit_price"] == 120000
     assert warehouse_line["snapshot_unit_price"] != 150000
+
+
+@pytest.mark.asyncio
+async def test_sc11_role_boundaries_on_gateway(
+    http_client, sale01_headers, manager01_headers, legal01_headers, director01_headers
+):
+    """SC-11: Role-specific read/write and ownership boundaries are enforced by the gateway."""
+    # Legal needs customer labels on contract screens, but cannot manage customers.
+    assert (await http_client.get("/api/v1/customers", headers=legal01_headers)).status_code == 200
+    assert (
+        await http_client.post(
+            "/api/v1/customers",
+            headers=legal01_headers,
+            json={"code": "KH-SC11", "name": "Unauthorized Customer"},
+        )
+    ).status_code == 403
+
+    # Contract submission belongs to Sales Staff; manager/legal/director can review only.
+    assert (
+        await http_client.get("/api/v1/contracts", headers=manager01_headers)
+    ).status_code == 200
+    assert (
+        await http_client.post(
+            "/api/v1/contracts",
+            headers=manager01_headers,
+            json={
+                "code": f"HD-SC11-{uuid.uuid4().hex[:8]}",
+                "customer_id": str(uuid.uuid4()),
+                "effective_from": "2026-07-01",
+                "effective_to": "2026-12-31",
+                "total_value": 1000000,
+            },
+        )
+    ).status_code == 403
+
+    # Internal callbacks and workflow starts are unavailable through public routes.
+    assert (
+        await http_client.post(
+            "/api/v1/pricing/internal/workflow-status",
+            headers=sale01_headers,
+            json={
+                "document_type": "PRICE_LIST",
+                "document_id": str(uuid.uuid4()),
+                "workflow_status": "APPROVED",
+            },
+        )
+    ).status_code == 403
+    assert (
+        await http_client.post(
+            "/api/v1/workflows/start",
+            headers=sale01_headers,
+            json={
+                "document_type": "CONTRACT",
+                "document_id": str(uuid.uuid4()),
+                "submitted_by": "sale01",
+            },
+        )
+    ).status_code == 403
+
+    # Private feeds stay private even when the user supplies another account's ID.
+    assert (
+        await http_client.get(
+            "/api/v1/notifications", headers=sale01_headers, params={"user_id": "account01"}
+        )
+    ).status_code == 403
+    assert (await http_client.get("/api/v1/audit", headers=sale01_headers)).status_code == 403
+    assert (
+        await http_client.get(
+            "/api/v1/workflows/inbox", headers=sale01_headers, params={"role": "ACCOUNTING"}
+        )
+    ).status_code == 403
+
+    # Director can inspect billing but cannot operate accounting controls.
+    assert (
+        await http_client.get("/api/v1/billing/billing-sheets", headers=director01_headers)
+    ).status_code == 200
+    assert (
+        await http_client.post(
+            "/api/v1/billing/billing-sheets/generate",
+            headers=director01_headers,
+            params={"contract_code": "HD2026001", "period": "2026-08"},
+        )
+    ).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_sc12_unlocode_search_and_transport_route_validation(http_client, ops01_headers):
+    """SC-12: Search real UN/LOCODEs and reject unapproved or incomplete transportation routes."""
+    locations_response = await http_client.get(
+        "/api/v1/operations/locations",
+        headers=ops01_headers,
+        params={"country_code": "VN", "q": "Ho Chi Minh City", "function": "4"},
+    )
+    assert locations_response.status_code == 200, locations_response.text
+    locations = locations_response.json()["data"]
+    assert any(
+        row["code"] == "VNSGN" and row["status"] in {"AA", "AC", "AF", "AI", "AM", "AQ", "AS"}
+        for row in locations
+    )
+
+    unapproved_response = await http_client.get(
+        "/api/v1/operations/locations",
+        headers=ops01_headers,
+        params={"country_code": "VN", "q": "VN7BR", "approved_only": "false"},
+    )
+    assert unapproved_response.status_code == 200, unapproved_response.text
+    assert unapproved_response.json()["data"][0]["status"] == "RL"
+
+    period = "2099-01"
+    periods_response = await http_client.get("/api/v1/operations/periods", headers=ops01_headers)
+    periods_response.raise_for_status()
+    if not any(row["period"] == period for row in periods_response.json()["data"]):
+        create_period = await http_client.post(
+            "/api/v1/operations/periods", headers=ops01_headers, json={"period": period}
+        )
+        assert create_period.status_code == 200, create_period.text
+
+    base = {
+        "contract_code": f"HD-SC12-{uuid.uuid4().hex[:8]}",
+        "service_code": "DV004",
+        "quantity": 1,
+        "record_date": "2099-01-15",
+        "period": period,
+    }
+    missing_route = await http_client.post(
+        "/api/v1/operations/volumes", headers=ops01_headers, json=base
+    )
+    assert missing_route.status_code == 422
+
+    unapproved_location = await http_client.post(
+        "/api/v1/operations/volumes",
+        headers=ops01_headers,
+        json={**base, "service_code": "DV003", "location_code": "VN7BR"},
+    )
+    assert unapproved_location.status_code == 422
+
+    non_road_route = await http_client.post(
+        "/api/v1/operations/volumes",
+        headers=ops01_headers,
+        json={
+            **base,
+            "origin_location_code": "VNDAD",
+            "destination_location_code": "VNSGN",
+        },
+    )
+    assert non_road_route.status_code == 422
+    assert "road function 3" in non_road_route.json()["error"]["message"]
+
+    created = await http_client.post(
+        "/api/v1/operations/volumes",
+        headers=ops01_headers,
+        json={**base, "origin_location_code": "VNSGN", "destination_location_code": "VNHPH"},
+    )
+    assert created.status_code == 200, created.text
+    assert created.json()["data"]["origin_location_code"] == "VNSGN"
+    assert created.json()["data"]["destination_location_code"] == "VNHPH"
+
+
+@pytest.mark.asyncio
+async def test_authenticated_user_is_recorded_for_contract_creation(http_client, sale01_headers):
+    customers_response = await http_client.get("/api/v1/customers/", headers=sale01_headers)
+    customers_response.raise_for_status()
+    customer = next(row for row in customers_response.json()["data"] if row["status"] == "ACTIVE")
+
+    created = await http_client.post(
+        "/api/v1/contracts/",
+        headers=sale01_headers,
+        json={
+            "code": f"HD-AUDIT-{uuid.uuid4().hex[:8]}",
+            "customer_id": customer["id"],
+            "effective_from": "2026-07-01",
+            "effective_to": "2026-12-31",
+            "total_value": 1_000_000,
+        },
+    )
+    assert created.status_code == 200, created.text
+    contract_id = created.json()["data"]["id"]
+
+    admin_headers = await auth_headers(http_client, "admin01")
+    entries = []
+    for _ in range(20):
+        audit_response = await http_client.get(
+            "/api/v1/audit",
+            headers=admin_headers,
+            params={"entity_type": "CONTRACT", "entity_id": contract_id},
+        )
+        assert audit_response.status_code == 200, audit_response.text
+        entries = audit_response.json()["data"]
+        if any(entry["action"] == "CREATE" and entry["actor_id"] == "sale01" for entry in entries):
+            break
+        await asyncio.sleep(0.25)
+    assert any(
+        entry["action"] == "CREATE" and entry["actor_id"] == "sale01" for entry in entries
+    ), entries

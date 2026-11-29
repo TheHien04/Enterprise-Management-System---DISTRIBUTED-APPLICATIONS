@@ -1,5 +1,5 @@
 import { apiRequest } from './client'
-import type { LoginResponse } from '@/types/auth'
+import type { AuthSessionResponse, LoginResponse } from '@/types/auth'
 
 export async function login(username: string, password: string) {
   return apiRequest<LoginResponse>('/api/v1/auth/login', {
@@ -10,4 +10,8 @@ export async function login(username: string, password: string) {
 
 export async function checkGatewayHealth() {
   return apiRequest<{ status: string; service: string }>('/health')
+}
+
+export async function getCurrentSession() {
+  return apiRequest<AuthSessionResponse>('/api/v1/auth/session')
 }

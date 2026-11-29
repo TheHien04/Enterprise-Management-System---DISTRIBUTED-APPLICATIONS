@@ -56,7 +56,7 @@ export default function AdminPage() {
             </p>
           </div>
         </div>
-        {users.error && <div className="alert alert-error">{users.error}</div>}
+        {users.error && <div className="alert alert-error" role="alert">{users.error}</div>}
         {users.loading ? (
           <TableSkeleton rows={5} />
         ) : (
@@ -81,7 +81,7 @@ export default function AdminPage() {
             </p>
           </div>
         </div>
-        {roles.error && <div className="alert alert-error">{roles.error}</div>}
+        {roles.error && <div className="alert alert-error" role="alert">{roles.error}</div>}
         {roles.loading ? (
           <TableSkeleton rows={3} />
         ) : (
@@ -104,7 +104,7 @@ export default function AdminPage() {
             </p>
           </div>
         </div>
-        {templates.error && <div className="alert alert-error">{templates.error}</div>}
+        {templates.error && <div className="alert alert-error" role="alert">{templates.error}</div>}
         {templates.loading ? (
           <TableSkeleton rows={4} />
         ) : (

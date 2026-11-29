@@ -5,12 +5,15 @@ import { useLocale } from '@/context/LocaleContext'
 import { DetailSkeleton, PageHeader, StatusBadge } from '@/components/ui'
 import WorkflowTimeline from '@/components/ui/WorkflowTimeline'
 import { Icons } from '@/components/ui/icons'
-import { formatNumber } from '@/i18n/helpers'
+import ServiceLabel from '@/components/logistics/ServiceLabel'
+import { formatNumber, formatShortDate } from '@/i18n/helpers'
+import useServiceCatalog from '@/hooks/useServiceCatalog'
 
 export default function PriceListDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { t, locale } = useLocale()
+  const { byCode: serviceByCode } = useServiceCatalog()
 
   const priceList = useAsync(async () => {
     try {
@@ -62,7 +65,7 @@ export default function PriceListDetailPage() {
           <dl className="detail-list">
             <div><dt>{t('col.contract')}</dt><dd className="cell-mono">{pl.contract_code}</dd></div>
             <div><dt>{t('col.version')}</dt><dd>v{pl.version}</dd></div>
-            <div><dt>{t('detail.effectivePeriod')}</dt><dd>{pl.effective_from} → {pl.effective_to}</dd></div>
+            <div><dt>{t('detail.effectivePeriod')}</dt><dd>{formatShortDate(pl.effective_from)} → {formatShortDate(pl.effective_to)}</dd></div>
             <div><dt>{t('detail.status')}</dt><dd><StatusBadge status={pl.status} /></dd></div>
             <div><dt>{t('col.items')}</dt><dd>{pl.items?.length ?? 0}</dd></div>
           </dl>
@@ -89,13 +92,13 @@ export default function PriceListDetailPage() {
               <thead>
                 <tr>
                   <th>{t('col.service')}</th>
-                  <th>{t('col.unitPrice')}</th>
+                  <th>{t('col.unitPrice')} ({t('billing.currency')})</th>
                 </tr>
               </thead>
               <tbody>
                 {pl.items.map((item) => (
                   <tr key={item.id}>
-                    <td className="cell-mono">{item.service_code}</td>
+                    <td><ServiceLabel code={item.service_code} services={serviceByCode} /></td>
                     <td>{formatNumber(item.unit_price, locale)} {t('billing.currency')}</td>
                   </tr>
                 ))}

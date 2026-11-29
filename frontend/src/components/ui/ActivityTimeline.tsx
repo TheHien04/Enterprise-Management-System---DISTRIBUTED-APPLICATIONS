@@ -62,7 +62,7 @@ export default function ActivityTimeline({
         <div className="activity-body">
           {logs.loading && <DetailSkeleton />}
           {logs.error && (
-            <div className="alert alert-error" style={{ margin: '0 20px 20px' }}>
+            <div className="alert alert-error" role="alert" style={{ margin: '0 20px 20px' }}>
               {logs.error}
             </div>
           )}
