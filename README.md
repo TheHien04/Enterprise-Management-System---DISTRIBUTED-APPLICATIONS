@@ -4,69 +4,56 @@ A coursework-scale logistics platform that connects customer and contract setup,
 
 > **Status:** built for the Distributed Applications course and local evaluation. It is not certified or ready for production use with real customer, contract, shipment, or payment data. See [Production Readiness](docs/PRODUCTION_READINESS.md).
 
+## Contents
+
+- [Product tour](#product-tour)
+  - [Screenshots by role](#screenshots-by-role)
+  - [What each role does](#what-each-role-does)
+- [End-to-end business flow](#end-to-end-business-flow)
+- [Runtime architecture](#runtime-architecture)
+  - [Distributed-systems concepts](#distributed-systems-concepts-demonstrated)
+  - [Transactional outbox, Kafka, and consumer recovery](#transactional-outbox-kafka-and-consumer-recovery)
+- [Run locally](#run-locally)
+- [Verify changes](#verify-changes)
+- [Demo data](#demo-data)
+- [Known limits before real-world use](#known-limits-before-real-world-use)
+- [Project documentation](#project-documentation)
+- [Repository map](#repository-map)
+- [License](#license)
+
 ## Product tour
 
 **In one sentence:** this app follows a freight agreement from customer setup and approval through shipment activity and billing, while giving each team a role-specific workspace.
 
 Sales creates the customer and agreement. A separate Sales Staff reviewer, Sales Manager, Legal, Accounting, and Director review the configured approval steps. Operations records shipment milestones and service quantities. Accounting checks quantities against effective-dated prices and prepares a statement. Customers see only shipments mapped to their account; Admins inspect audit history and event delivery.
 
-The screenshots below were captured from the local demo on **29 November 2026**. They use fictional course records. Shipment events are entered by Operations in this demo; they are not live GPS or carrier updates. The Customer screenshot shows the real empty state for `customer01`: no shipment is currently mapped to that demo identity. This is documented rather than filled with a misleading screenshot fixture.
+The screenshots below were captured from the local demo on **29 November 2026**. They use fictional course records. Shipment events are entered by Operations in this demo; they are not live GPS or carrier updates. Click any thumbnail to open its full-size capture.
 
-![Logistics ABC sign-in page with demo-role shortcuts](docs/screenshots/login-hero.jpg)
+### Screenshots by role
 
-<details>
-<summary><strong>Sales — freight workspace and agreement-to-billing overview</strong></summary>
+<table>
+  <caption>Role-specific product screens. Select a thumbnail to open the full-size screenshot.</caption>
+  <tbody>
+    <tr>
+      <td align="center" valign="top"><a href="docs/screenshots/login-hero.jpg"><img src="docs/screenshots/login-hero.jpg" width="220" alt="Logistics ABC sign-in page with demo-role shortcuts"></a><br><strong>Sign in</strong><br><sub>Initial entry page and demo roles</sub></td>
+      <td align="center" valign="top"><a href="docs/screenshots/sales-workspace.jpg"><img src="docs/screenshots/sales-workspace.jpg" width="220" alt="Sales workspace dashboard showing the freight agreement-to-billing overview"></a><br><strong>Sales</strong><br><sub>Customer setup and commercial work</sub></td>
+    </tr>
+    <tr>
+      <td align="center" valign="top"><a href="docs/screenshots/approval-inbox.jpg"><img src="docs/screenshots/approval-inbox.jpg" width="220" alt="Sales reviewer inbox with one assigned agreement and approval actions"></a><br><strong>Sales reviewer</strong><br><sub>Approve, request revision, or reject</sub></td>
+      <td align="center" valign="top"><a href="docs/screenshots/operations-dashboard.jpg"><img src="docs/screenshots/operations-dashboard.jpg" width="220" alt="Operations shipment visibility dashboard with synthetic counts and carrier-data limitations"></a><br><strong>Operations</strong><br><sub>Shipment and service activity</sub></td>
+    </tr>
+    <tr>
+      <td align="center" valign="top"><a href="docs/screenshots/accounting-billing.jpg"><img src="docs/screenshots/accounting-billing.jpg" width="220" alt="Accounting billing list showing a demo payment statement and lifecycle actions"></a><br><strong>Accounting</strong><br><sub>Review and reconcile a statement</sub></td>
+      <td align="center" valign="top"><a href="docs/screenshots/customer-shipments.jpg"><img src="docs/screenshots/customer-shipments.jpg" width="220" alt="Customer portal showing two synthetic shipments mapped to the demo account"></a><br><strong>Customer</strong><br><sub>Account-scoped shipment visibility · <a href="docs/screenshots/customer-portal-empty.jpg">empty state</a></sub></td>
+    </tr>
+    <tr>
+      <td align="center" valign="top"><a href="docs/screenshots/customer-portal-empty.jpg"><img src="docs/screenshots/customer-portal-empty.jpg" width="220" alt="Customer portal showing the empty state before shipments are mapped to the demo account"></a><br><strong>Customer · empty state</strong><br><sub>Before an authorized shipment mapping</sub></td>
+      <td align="center" valign="top"><a href="docs/screenshots/admin-audit-trail.jpg"><img src="docs/screenshots/admin-audit-trail.jpg" width="220" alt="Admin audit trail showing synthetic contract and shipment changes"></a><br><strong>Admin</strong><br><sub>Trace changes by actor and time</sub></td>
+    </tr>
+  </tbody>
+</table>
 
-![Sales workspace dashboard with customer setup, approvals, rates, and billing flow](docs/screenshots/sales-workspace.jpg)
-
-</details>
-
----
-
-<details>
-<summary><strong>Sales reviewer — assigned approval inbox</strong></summary>
-
-![Sales reviewer inbox with one assigned agreement and approve, request-revision, and reject actions](docs/screenshots/approval-inbox.jpg)
-
-</details>
-
----
-
-<details>
-<summary><strong>Operations — shipment visibility workspace</strong></summary>
-
-![Operations shipment visibility dashboard, including synthetic sample counts and clear carrier-data limitations](docs/screenshots/operations-dashboard.jpg)
-
-</details>
-
----
-
-<details>
-<summary><strong>Accounting — billing statement review</strong></summary>
-
-![Accounting billing list with a demo payment statement, amount, lifecycle state, and available actions](docs/screenshots/accounting-billing.jpg)
-
-</details>
-
----
-
-<details>
-<summary><strong>Customer — account-scoped shipment portal</strong></summary>
-
-![Customer shipment portal empty state for an account with no currently mapped shipments](docs/screenshots/customer-portal-empty.jpg)
-
-</details>
-
----
-
-<details>
-<summary><strong>Admin — audit trail</strong></summary>
-
-![Admin audit trail showing synthetic contract and shipment changes with actor and timestamp](docs/screenshots/admin-audit-trail.jpg)
-
-</details>
-
----
+The populated Customer screenshot is a synthetic local-demo capture showing two shipments mapped to `customer01`; the linked empty-state capture shows what a fresh account sees before an authorized mapping is made. These are separate demo snapshots, so the populated screenshot does not imply that a new local database is preloaded with those assignments. All shipment records and carrier labels shown in this README are fictional course data; no carrier or GPS feed is connected.
 
 ## What each role does
 
@@ -127,7 +114,7 @@ The repository is a monorepo: a React/TypeScript client calls a FastAPI API Gate
 ```mermaid
 flowchart LR
   accTitle: Logistics ABC local runtime architecture
-  accDescr: Role-scoped browser requests go through the API Gateway to eight services with separate logical databases. Selected services publish outbox events to Kafka; Audit and Notification consume them. Redis and RustFS provide supporting infrastructure.
+  accDescr: Role-scoped browser requests go through the API Gateway to eight domain services. Each service connects to its own named database inside the local PostgreSQL process. Selected services relay transactional outbox events to Kafka for Audit and Notification consumers. Redis, RustFS, and optional external providers are supporting components.
   roles[Sales, Legal, Operations, Accounting, Customer, Admin] --> browser[React and TypeScript web app]
   browser -->|HTTPS or local HTTP demo| gateway[FastAPI API Gateway<br/>JWT, RBAC, rate limit, idempotency]
   gateway --> contract_service[Contract Service]
@@ -138,29 +125,40 @@ flowchart LR
   gateway --> notification_service[Notification Service]
   gateway --> audit_service[Audit Service]
   gateway --> esign_service[E-Sign Service<br/>simulated provider in demo]
-  contract_service --> service_databases[(Eight service-owned logical databases<br/>one PostgreSQL instance in local Compose)]
-  pricing_service --> service_databases
-  operation_service --> service_databases
-  billing_service --> service_databases
-  workflow_service --> service_databases
-  notification_service --> service_databases
-  audit_service --> service_databases
-  esign_service --> service_databases
+  subgraph local_postgres[One PostgreSQL process in local Compose]
+    direction TB
+    contract_db[(contract_db)]
+    pricing_db[(pricing_db)]
+    operation_db[(operation_db)]
+    billing_db[(billing_db)]
+    workflow_db[(workflow_db)]
+    notification_db[(notification_db)]
+    audit_db[(audit_db)]
+    esign_db[(esign_db)]
+  end
+  contract_service --> contract_db
+  pricing_service --> pricing_db
+  operation_service --> operation_db
+  billing_service --> billing_db
+  workflow_service --> workflow_db
+  notification_service --> notification_db
+  audit_service --> audit_db
+  esign_service --> esign_db
   contract_service -->|attachments| object_store[RustFS S3-compatible object storage]
   gateway -->|limits, replay keys, signed assertion nonces| redis[Redis]
   operation_service -->|optional connector; no demo credentials| carrier[Carrier API boundary]
-  contract_service --> event_services[Participating services<br/>local transactional outbox and relay]
-  pricing_service --> event_services
-  operation_service --> event_services
-  billing_service --> event_services
-  workflow_service --> event_services
-  esign_service --> event_services
-  event_services --> kafka[Kafka<br/>udpt.domain.events]
-  kafka --> audit_service
-  kafka --> notification_service
+  contract_service --> outbox_fleet[Each participating service's own<br/>transactional outbox and relay]
+  pricing_service --> outbox_fleet
+  operation_service --> outbox_fleet
+  billing_service --> outbox_fleet
+  workflow_service --> outbox_fleet
+  esign_service --> outbox_fleet
+  outbox_fleet --> kafka[Kafka<br/>udpt.domain.events]
+  kafka --> audit_consumer[Audit consumer]
+  kafka --> notification_consumer[Notification consumer]
 ```
 
-The database node in the diagram represents **separate logical databases and service credentials**, not shared tables or cross-service joins. Local Compose uses a single PostgreSQL instance and a single Kafka broker. E-Sign uses a simulated provider in demo mode; carrier calls are disabled without provider credentials.
+Each service uses only its named database, with its own credentials; there are no shared tables or cross-service joins. Local Compose runs one PostgreSQL process and one Kafka broker. E-Sign uses a simulated provider in demo mode; carrier calls are disabled without provider credentials.
 
 | Component | Responsibility |
 |---|---|
@@ -305,7 +303,7 @@ The current local verification snapshot was recorded on **29 November 2026**:
 | Ruff lint and format checks | Passed; 288 Python files formatted |
 | Python compile check | Passed |
 | Docker Compose and Kubernetes Kustomize rendering | Passed |
-| Browser screenshots | Sign-in, Sales workspace, approval inbox, Operations dashboard, Accounting billing, Customer portal, and Admin audit captured from the running local demo; Customer portal currently has no shipment mapped to `customer01` |
+| Browser screenshots | Sign-in, Sales workspace, approval inbox, Operations dashboard, Accounting billing, Customer portal (populated demo and empty state), and Admin audit captured from the running local demo |
 
 Re-run the focused suites with:
 
