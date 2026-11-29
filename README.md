@@ -6,36 +6,73 @@ A coursework-scale logistics platform that connects customer and contract setup,
 
 ## Product tour
 
-Sales staff set up customers and freight agreements. Legal, managers, and directors review assigned work. Operations records shipment milestones and service quantities. Accounting reconciles those quantities against contract-linked prices and prepares billing statements. Customers can see only shipments linked to their account. Admins inspect event delivery and replay eligible dead-letter work.
+**In one sentence:** this app follows a freight agreement from customer setup and approval through shipment activity and billing, while giving each team a role-specific workspace.
 
-The screenshots below were captured from the running local demo on **29 November 2026**. The demo data and carrier are synthetic; shipment status is event-driven sample data, not live GPS tracking.
+Sales creates the customer and agreement. A separate Sales Staff reviewer, Sales Manager, Legal, Accounting, and Director review the configured approval steps. Operations records shipment milestones and service quantities. Accounting checks quantities against effective-dated prices and prepares a statement. Customers see only shipments mapped to their account; Admins inspect audit history and event delivery.
+
+The screenshots below were captured from the local demo on **29 November 2026**. They use fictional course records. Shipment events are entered by Operations in this demo; they are not live GPS or carrier updates. The Customer screenshot shows the real empty state for `customer01`: no shipment is currently mapped to that demo identity. This is documented rather than filled with a misleading screenshot fixture.
+
+![Logistics ABC sign-in page with demo-role shortcuts](docs/screenshots/login-hero.jpg)
 
 <details>
-<summary><strong>Sales — agreement-to-billing workspace</strong></summary>
+<summary><strong>Sales — freight workspace and agreement-to-billing overview</strong></summary>
 
-![Sales dashboard from the local demo](docs/screenshots/sales-dashboard.jpg)
+![Sales workspace dashboard with customer setup, approvals, rates, and billing flow](docs/screenshots/sales-workspace.jpg)
 
 </details>
 
-<details>
-<summary><strong>Operations — shipment visibility and service activity</strong></summary>
+---
 
-![Operations shipment dashboard from the local demo](docs/screenshots/operations-dashboard.jpg)
+<details>
+<summary><strong>Sales reviewer — assigned approval inbox</strong></summary>
+
+![Sales reviewer inbox with one assigned agreement and approve, request-revision, and reject actions](docs/screenshots/approval-inbox.jpg)
 
 </details>
+
+---
+
+<details>
+<summary><strong>Operations — shipment visibility workspace</strong></summary>
+
+![Operations shipment visibility dashboard, including synthetic sample counts and clear carrier-data limitations](docs/screenshots/operations-dashboard.jpg)
+
+</details>
+
+---
+
+<details>
+<summary><strong>Accounting — billing statement review</strong></summary>
+
+![Accounting billing list with a demo payment statement, amount, lifecycle state, and available actions](docs/screenshots/accounting-billing.jpg)
+
+</details>
+
+---
 
 <details>
 <summary><strong>Customer — account-scoped shipment portal</strong></summary>
 
-![Customer shipment portal from the local demo](docs/screenshots/customer-shipments.jpg)
+![Customer shipment portal empty state for an account with no currently mapped shipments](docs/screenshots/customer-portal-empty.jpg)
 
 </details>
+
+---
+
+<details>
+<summary><strong>Admin — audit trail</strong></summary>
+
+![Admin audit trail showing synthetic contract and shipment changes with actor and timestamp](docs/screenshots/admin-audit-trail.jpg)
+
+</details>
+
+---
 
 ## What each role does
 
 | Role | Typical work |
 |---|---|
-| Sales staff | Maintain customer records, create freight agreements, and submit them for review |
+| Sales staff | Maintain customer records, create freight agreements, submit them, or review a contract assigned to a different Sales Staff user |
 | Legal | Review assigned agreement terms and request changes or approve |
 | Sales manager | Review assigned commercial approvals |
 | Director | Complete the final approval stage and view executive-level work |
@@ -46,21 +83,84 @@ The screenshots below were captured from the running local demo on **29 November
 
 Access is enforced by role and customer subject mapping. A role only sees the routes and records authorized for that identity; the UI is not the authorization boundary.
 
-## Workflow at a glance
+## End-to-end business flow
 
 ```mermaid
 flowchart LR
-  A[Sales: customer and agreement] --> B[Legal / Manager / Director: review]
-  B --> C[Operations: shipment events and quantities]
-  C --> D[Pricing: contract-linked rates]
-  D --> E[Accounting: reconcile and bill]
-  E --> F[Customer: scoped shipment updates]
-  B -. asynchronous audit and notifications .-> G[Kafka consumers]
+  accTitle: Freight agreement to customer billing
+  accDescr: Sales creates a freight agreement, five assigned roles review it in sequence, Operations records activity, and Accounting prepares a bill. Revision and rejection paths are explicit.
+  sales_user[Sales submitter] --> agreement[Customer and freight agreement]
+  agreement --> submit[Submit for approval]
+  submit --> reviewer[Independent Sales Staff reviewer]
+  reviewer --> manager[Sales Manager]
+  manager --> legal[Legal]
+  legal --> accounting_review[Accounting review]
+  accounting_review --> director[Director]
+  reviewer -. request revision .-> sales_revision[Sales updates and resubmits]
+  manager -. request revision .-> sales_revision
+  legal -. request revision .-> sales_revision
+  accounting_review -. request revision .-> sales_revision
+  director -. request revision .-> sales_revision
+  sales_revision --> submit
+  reviewer -. reject .-> rejected[Rejected agreement]
+  manager -. reject .-> rejected
+  legal -. reject .-> rejected
+  accounting_review -. reject .-> rejected
+  director -. reject .-> rejected
+  director --> approved[Approved agreement]
+  approved --> ops[Operations records shipment events and service quantities]
+  approved --> pricing[Pricing supplies contract-linked effective rate]
+  ops --> billing[Billing reconciles quantities and snapshots charges]
+  pricing --> billing
+  billing --> statement[Accounting reviews and issues statement]
+  ops -. shipment domain events .-> kafka[Kafka event topic]
+  kafka --> notify[Notification and audit consumers]
+  notify --> customer[Customer sees mapped, customer-safe shipment updates]
 ```
 
-## Architecture
+The approval order is loaded from [`config/workflow_definitions.json`](config/workflow_definitions.json). A revision returns the document to Sales for correction and resubmission; rejection ends that approval attempt. Workflow decisions are committed before their signed callback updates the owning document service, so the document status can be briefly eventually consistent.
 
-The repository is a monorepo containing a React/TypeScript web client, a FastAPI API Gateway, eight independently runnable domain services, shared Python utilities, and local infrastructure.
+## Runtime architecture
+
+The repository is a monorepo: a React/TypeScript client calls a FastAPI API Gateway, which enforces JWT, role policy, rate limits, and idempotency before routing to eight independently runnable services. Each service owns its logical PostgreSQL database and business rules. Local Compose runs one PostgreSQL process containing those separate databases; it is not a highly available database cluster.
+
+```mermaid
+flowchart LR
+  accTitle: Logistics ABC local runtime architecture
+  accDescr: Role-scoped browser requests go through the API Gateway to eight services with separate logical databases. Selected services publish outbox events to Kafka; Audit and Notification consume them. Redis and RustFS provide supporting infrastructure.
+  roles[Sales, Legal, Operations, Accounting, Customer, Admin] --> browser[React and TypeScript web app]
+  browser -->|HTTPS or local HTTP demo| gateway[FastAPI API Gateway<br/>JWT, RBAC, rate limit, idempotency]
+  gateway --> contract_service[Contract Service]
+  gateway --> pricing_service[Pricing Service]
+  gateway --> operation_service[Operation Service]
+  gateway --> billing_service[Billing Service]
+  gateway --> workflow_service[Workflow Service]
+  gateway --> notification_service[Notification Service]
+  gateway --> audit_service[Audit Service]
+  gateway --> esign_service[E-Sign Service<br/>simulated provider in demo]
+  contract_service --> service_databases[(Eight service-owned logical databases<br/>one PostgreSQL instance in local Compose)]
+  pricing_service --> service_databases
+  operation_service --> service_databases
+  billing_service --> service_databases
+  workflow_service --> service_databases
+  notification_service --> service_databases
+  audit_service --> service_databases
+  esign_service --> service_databases
+  contract_service -->|attachments| object_store[RustFS S3-compatible object storage]
+  gateway -->|limits, replay keys, signed assertion nonces| redis[Redis]
+  operation_service -->|optional connector; no demo credentials| carrier[Carrier API boundary]
+  contract_service --> event_services[Participating services<br/>local transactional outbox and relay]
+  pricing_service --> event_services
+  operation_service --> event_services
+  billing_service --> event_services
+  workflow_service --> event_services
+  esign_service --> event_services
+  event_services --> kafka[Kafka<br/>udpt.domain.events]
+  kafka --> audit_service
+  kafka --> notification_service
+```
+
+The database node in the diagram represents **separate logical databases and service credentials**, not shared tables or cross-service joins. Local Compose uses a single PostgreSQL instance and a single Kafka broker. E-Sign uses a simulated provider in demo mode; carrier calls are disabled without provider credentials.
 
 | Component | Responsibility |
 |---|---|
@@ -85,6 +185,56 @@ The repository is a monorepo containing a React/TypeScript web client, a FastAPI
 - Transactional outbox, event IDs, consumer deduplication, bounded retries, and dead-letter handling
 - Role-aware API gateway and signed internal service assertions
 - Durable, at-least-once workflow callback delivery with retry and dead-letter state
+
+| Course concept | Where it appears | What the demo does not claim |
+|---|---|---|
+| Service boundaries and database-per-service | Eight domain services with separate logical PostgreSQL databases and credentials | No cross-service transaction or cross-database join |
+| Synchronous vs asynchronous communication | REST for request/response and internal calls; Kafka for event fan-out | Kafka is not used as a universal replacement for REST |
+| Transactional outbox | A domain change and its event row commit in one service-local transaction | A single Kafka broker does not provide HA; publish/consume can be repeated |
+| Idempotency and deduplication | Gateway request-key fingerprinting; consumer dedup by stable event ID | Request idempotency and event deduplication solve different replay problems |
+| Eventual consistency | Workflow callback queue updates the owning document after workflow decision commits | A briefly stale owner document is possible while callback delivery is pending |
+| Retry and dead-letter recovery | Bounded outbox retry, consumer retry, retained Kafka DLQ, audited callback replay | No general Saga coordinator or compensating business transaction |
+| Identity and authorization | JWT, gateway method/resource RBAC, signed internal assertions, customer subject mapping | A UI route is not an authorization boundary; demo credentials are not production credentials |
+
+### Transactional outbox, Kafka, and consumer recovery
+
+```mermaid
+sequenceDiagram
+  accTitle: Durable shipment event delivery
+  accDescr: The Operations service commits the shipment change and outbox event in one local transaction. A relay publishes to Kafka, and Notification deduplicates before committing its Kafka offset. Retries and DLQ are at least once, not exactly once.
+  actor ops_user as Operations user
+  participant gateway as API Gateway
+  participant ops as Operations service
+  participant op_db as Operation database
+  participant relay as Outbox relay
+  participant kafka as Kafka
+  participant notify as Notification consumer
+  participant notify_db as Notification database
+  ops_user->>gateway: Record shipment event
+  gateway->>ops: Authorized request with signed identity
+  ops->>op_db: BEGIN: update shipment and insert outbox row
+  op_db-->>ops: COMMIT
+  ops-->>gateway: Event recorded
+  gateway-->>ops_user: Success response
+  loop Poll due outbox rows with bounded retry
+    relay->>op_db: Claim row and lease
+    relay->>kafka: Publish event_id and shipment key (acks=all)
+    kafka-->>relay: Broker acknowledgement
+    relay->>op_db: Mark row published
+  end
+  kafka-->>notify: Deliver event (at least once)
+  notify->>notify_db: Deduplicate event_id and persist notification
+  notify->>kafka: Commit source offset after database commit
+  alt Handler keeps failing
+    loop Retry handler up to three times
+      notify->>notify_db: Retry idempotent processing
+    end
+    notify->>kafka: Publish original event to consumer DLQ
+    notify->>kafka: Commit source offset after DLQ write
+  end
+```
+
+If a consumer commits its database work and crashes before committing the Kafka offset, Kafka can deliver that event again; the stable event ID and consumer uniqueness check make repeated processing safe. If the DLQ write succeeds but committing the source offset fails, duplicate DLQ records are possible. The guarantee is **at-least-once with idempotent consumers**, not exactly-once.
 
 These patterns do **not** provide exactly-once processing. The demo has a single Kafka broker and a single PostgreSQL instance. The callback retry flow is scoped forward recovery, not a general Saga coordinator with compensating transactions. More detail is in [Architecture](docs/ARCHITECTURE.md) and [Service Map](docs/SERVICE_MAP.md).
 
@@ -155,7 +305,7 @@ The current local verification snapshot was recorded on **29 November 2026**:
 | Ruff lint and format checks | Passed; 288 Python files formatted |
 | Python compile check | Passed |
 | Docker Compose and Kubernetes Kustomize rendering | Passed |
-| Browser review | Sales dashboard, Operations dashboard, and Customer shipment portal captured from the running local demo |
+| Browser screenshots | Sign-in, Sales workspace, approval inbox, Operations dashboard, Accounting billing, Customer portal, and Admin audit captured from the running local demo; Customer portal currently has no shipment mapped to `customer01` |
 
 Re-run the focused suites with:
 
@@ -215,18 +365,29 @@ The full gate list and evidence are maintained in [Production Readiness](docs/PR
 
 ```text
 backend/
-  gateway/              API Gateway
-  services/             Eight FastAPI domain services
-  libs/udpt_common/     Shared backend utilities
-  tests/                Unit and live-stack integration tests
-frontend/                React + TypeScript application
-config/                  Demo seed and workflow configuration
-data/                    Location reference dataset and provenance
-infra/k8s/base/          Kubernetes base manifests
-infra/k8s/overlays/      Course-demo overlay
-scripts/                 Data, backup, restore, and event operations
-docs/                    Architecture, operations, and course materials
+  gateway/                 API Gateway, authentication, RBAC, proxy, observability
+  services/                Contract, Pricing, Operation, Billing, Workflow,
+                           Notification, Audit, and E-Sign services
+  libs/udpt_common/        Shared Python utilities
+  tests/                   Unit and live-stack integration tests
+frontend/
+  src/api/                 Typed API clients grouped by domain
+  src/components/          Shared layout and accessible UI components
+  src/pages/               Role workflows and route-level pages
+  src/context/             Authentication and shared app state
+config/                    Demo data, state machines, and workflow definitions
+data/                      Reference dataset, provenance, and plain-language guide
+docker-compose.yml         Local multi-service demo stack
+infra/k8s/                 Kubernetes base manifests and course overlay
+design-system/             Shared visual tokens and design guidance
+scripts/                   Data, backup, restore, outbox, and DLQ operations
+docs/
+  screenshots/             README screenshots from the local demo
+  INTEGRATIONS/             Identity, carrier, shipment, and e-sign boundaries
+  *.md                     Architecture, operations, and course materials
 ```
+
+Start with [`docs/SERVICE_MAP.md`](docs/SERVICE_MAP.md) to find a use case's service, route, database, and frontend page. Each backend service follows the same broad layering convention: API routes → domain service logic → repository/database, with Pydantic schemas at request boundaries.
 
 ## License
 
