@@ -6,6 +6,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from udpt_common.db_init import run_versioned_migrations
+from udpt_common.demo_seed import run_demo_seeders
 from udpt_common.exceptions import AppError
 from udpt_common.kafka_events import (
     OUTBOX_STALE_AFTER_SECONDS,
@@ -33,7 +34,7 @@ async def lifespan(_: FastAPI):
     )
     async with SessionLocal() as session:
         imported = await import_logistics_locations(session)
-        await seed_operation_data(session)
+        await run_demo_seeders(settings.demo_mode, session, seed_operation_data)
         await session.commit()
         logger.info("Logistics location reference data synchronized: rows=%d", imported)
     relay_task, stop_event = start_outbox_relay(

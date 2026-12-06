@@ -298,7 +298,8 @@ The current local verification snapshot was recorded on **6 December 2026**:
 
 | Check | Result |
 |---|---|
-| Backend unit and integration tests | 213 passed (194 unit, 19 integration) against a clean, isolated Compose stack |
+| Backend unit and integration tests | 218 passed (199 unit, 19 integration) against a clean, isolated Compose stack |
+| Demo fixture isolation | Contract, pricing, billing, and operations fixture seeders run only when `DEMO_MODE=true`; legacy supplemental fixture pricing is also disabled otherwise |
 | Service authentication | Workflow Service now applies the shared auth middleware; request assertions are checked against the receiving service key |
 | Shipment-document security path | Real ClamAV EICAR detection passed; clean PDF upload/download through MinIO passed; private response headers passed; reconciliation found the bucket and zero old orphan objects |
 | Frontend tests and production build | 54 tests across 20 files; TypeScript checks and `npm run build` passed |

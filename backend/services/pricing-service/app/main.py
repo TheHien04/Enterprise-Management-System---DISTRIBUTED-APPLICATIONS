@@ -5,6 +5,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from udpt_common.db_init import run_versioned_migrations
+from udpt_common.demo_seed import run_demo_seeders
 from udpt_common.exceptions import AppError
 from udpt_common.kafka_events import (
     OUTBOX_STALE_AFTER_SECONDS,
@@ -29,8 +30,7 @@ async def lifespan(_: FastAPI):
         engine, Base, Path(__file__).resolve().parent.parent / "migrations"
     )
     async with SessionLocal() as session:
-        await seed_catalog(session)
-        await seed_price_lists(session)
+        await run_demo_seeders(settings.demo_mode, session, seed_catalog, seed_price_lists)
         await session.commit()
     relay_task, stop_event = start_outbox_relay(
         SessionLocal, OutboxEvent, settings.kafka_bootstrap_servers

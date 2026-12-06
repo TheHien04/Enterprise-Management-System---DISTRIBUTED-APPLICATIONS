@@ -141,7 +141,9 @@ class BillingSheetService:
         price_map = {
             item["service_code"]: float(item["unit_price"]) for item in price_list.get("items", [])
         }
-        price_map.update(self._contract_service_prices(contract_code))
+        # The legacy supplemental price is fixture data and must never price production bills.
+        if settings.demo_mode:
+            price_map.update(self._contract_service_prices(contract_code))
         appendices = await self._fetch_effective_appendices(contract_code, period_end)
         for appendix in appendices:
             service_code = APPENDIX_FIELD_TO_SERVICE.get(appendix.get("field_name"))
@@ -197,6 +199,17 @@ class BillingSheetService:
             audit_service_url=settings.audit_service_url,
         )
         return sheet
+
+    def _contract_service_prices(self, contract_code: str) -> dict[str, float]:
+        """Load legacy contract-specific fixture prices for the course demo only."""
+        if not settings.demo_mode:
+            return {}
+        seed = load_json_config("seed_data.json")
+        return {
+            item["service_code"]: float(item["unit_price"])
+            for item in seed.get("contract_service_prices", [])
+            if item["contract_code"] == contract_code
+        }
 
     async def reconcile_sheet(self, sheet_id, actor_id: str = "system"):
         sheet = await self._get_editable_sheet(sheet_id)
@@ -511,14 +524,6 @@ class BillingSheetService:
             raise ValidationError(
                 f"Volume period {period} must be reconciled/locked before billing (PAY-02)"
             )
-
-    def _contract_service_prices(self, contract_code: str) -> dict[str, float]:
-        seed = load_json_config("seed_data.json")
-        prices = {}
-        for item in seed.get("contract_service_prices", []):
-            if item["contract_code"] == contract_code:
-                prices[item["service_code"]] = float(item["unit_price"])
-        return prices
 
     async def _fetch_volumes(self, contract_code: str, period: str) -> list[dict]:
         async with httpx.AsyncClient(timeout=20.0) as client:

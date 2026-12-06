@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     service_description: str = "Service catalog and price lists"
     service_port: int = 8002
     debug: bool = False
+    demo_mode: bool = False
 
     database_url: str
     redis_url: str = "redis://redis:6379/0"

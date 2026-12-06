@@ -108,3 +108,87 @@ def test_seed_references_dates_and_financial_totals_are_consistent():
         assert amount == Decimal(str(item["amount"]))
         amounts.append(amount)
     assert sum(amounts) == Decimal(str(billing["total_before_tax"]))
+
+
+def test_service_seed_calls_are_gated_by_demo_mode():
+    service_main_paths = (
+        "backend/services/contract-service/app/main.py",
+        "backend/services/pricing-service/app/main.py",
+        "backend/services/billing-service/app/main.py",
+        "backend/services/operation-service/app/main.py",
+    )
+    seed_function_names = {
+        "seed_demo_data",
+        "seed_catalog",
+        "seed_price_lists",
+        "seed_operation_data",
+    }
+
+    for relative_path in service_main_paths:
+        tree = ast.parse((ROOT / relative_path).read_text(encoding="utf-8"))
+        gated_calls = [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "run_demo_seeders"
+            and node.args
+            and isinstance(node.args[0], ast.Attribute)
+            and isinstance(node.args[0].value, ast.Name)
+            and node.args[0].value.id == "settings"
+            and node.args[0].attr == "demo_mode"
+        ]
+        direct_seed_calls = [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in seed_function_names
+        ]
+        assert gated_calls, f"{relative_path} must gate seeders on settings.demo_mode"
+        assert not direct_seed_calls, f"{relative_path} must not call demo seed functions directly"
+
+
+def test_gated_service_settings_expose_demo_mode():
+    settings_paths = (
+        "backend/services/pricing-service/app/core/config.py",
+        "backend/services/operation-service/app/core/config.py",
+    )
+    for relative_path in settings_paths:
+        tree = ast.parse((ROOT / relative_path).read_text(encoding="utf-8"))
+        settings_class = next(
+            node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "Settings"
+        )
+        demo_mode_fields = [
+            node
+            for node in settings_class.body
+            if isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == "demo_mode"
+        ]
+        assert demo_mode_fields, f"{relative_path} must define the demo_mode setting"
+
+
+def test_legacy_supplemental_billing_rate_is_demo_only():
+    source = ast.parse(
+        (ROOT / "backend/services/billing-service/app/services/billing_service.py").read_text(
+            encoding="utf-8"
+        )
+    )
+    method = next(
+        node
+        for node in ast.walk(source)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name == "_contract_service_prices"
+    )
+    demo_guard = any(
+        isinstance(node, ast.If)
+        and isinstance(node.test, ast.UnaryOp)
+        and isinstance(node.test.op, ast.Not)
+        and isinstance(node.test.operand, ast.Attribute)
+        and isinstance(node.test.operand.value, ast.Name)
+        and node.test.operand.value.id == "settings"
+        and node.test.operand.attr == "demo_mode"
+        for node in method.body
+    )
+    assert demo_guard, "Legacy fixture prices must be disabled when demo mode is false"
