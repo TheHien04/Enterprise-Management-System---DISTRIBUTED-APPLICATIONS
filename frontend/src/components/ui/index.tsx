@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useLocale } from '@/context/LocaleContext'
 import { tStatus } from '@/i18n/helpers'
+import { FreightBrandMark } from '@/components/brand/FreightBrand'
 
 const PAGE_CODES: Record<string, string> = {
   exceptions: '01',
@@ -19,6 +20,7 @@ const PAGE_CODES: Record<string, string> = {
   observability: '12',
   guide: '13',
   shipments: '14',
+  quotes: '15',
 }
 
 type BadgeVariant = 'success' | 'warning' | 'danger' | 'info' | 'neutral' | 'primary'
@@ -32,6 +34,9 @@ const STATUS_MAP: Record<string, BadgeVariant> = {
   EFFECTIVE: 'success',
   ISSUED: 'success',
   OPEN: 'info',
+  NEW: 'warning',
+  RESPONDED: 'success',
+  CLOSED: 'neutral',
   LOCKED: 'neutral',
   RECONCILED: 'success',
   DRAFT: 'neutral',
@@ -88,13 +93,43 @@ export function PageHeader({
       <div className="page-header-art" aria-hidden="true">
         <span className="page-header-index">{pageCode}</span>
         <svg viewBox="0 0 480 190" fill="none">
+          <path className="page-header-horizon" d="M8 151H472" />
+          <g className="page-header-port" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M344 96V28h62v68M336 28h78M350 37h52M352 28l15-12h43M410 16v58M363 37v48M394 37v28" />
+            <path d="M346 96h65M355 85h54M371 65l-8 20M394 65l9 20" />
+          </g>
+          <path className="page-header-waterline" d="M48 163c18-5 27 5 45 0s27 5 45 0 27 5 45 0 27 5 45 0" />
+          <path className="page-header-waterline page-header-waterline-b" d="M196 171c16-4 23 4 39 0s23 4 39 0 23 4 39 0" />
           <path className="page-header-route page-header-route-a" d="M12 142C83 142 89 55 167 55S244 133 314 133 375 42 468 42" />
           <path className="page-header-route page-header-route-b" d="M40 20C111 20 136 112 216 112S305 70 371 70 416 157 478 157" />
           <circle className="page-header-hub" cx="167" cy="55" r="5" />
           <circle className="page-header-hub" cx="314" cy="133" r="5" />
-          <circle className="page-header-hub page-header-hub-gold" cx="371" cy="70" r="7" />
+          <g className="page-header-beacon" transform="translate(371 70)">
+            <circle className="page-header-beacon-ring" r="12" />
+            <circle className="page-header-hub page-header-hub-gold" r="5" />
+          </g>
+          <g className="page-header-cargo-ship">
+            <g className="page-header-cargo-box page-header-cargo-box-one">
+              <rect x="337" y="72" width="30" height="35" rx="3" fill="#e4a62c" />
+              <path d="M344 78v23m7-23v23m7-23v23" stroke="#fff4d1" strokeOpacity=".55" strokeWidth="1.5" />
+              <circle cx="344" cy="72" r="2" fill="#f4c45a" /><circle cx="360" cy="72" r="2" fill="#f4c45a" />
+            </g>
+            <g className="page-header-cargo-box page-header-cargo-box-two">
+              <rect x="370" y="54" width="32" height="53" rx="3" fill="#20a0a5" />
+              <path d="M377 61v38m7-38v38m7-38v38" stroke="#e6ffff" strokeOpacity=".42" strokeWidth="1.5" />
+              <circle cx="378" cy="54" r="2" fill="#66c4c4" /><circle cx="394" cy="54" r="2" fill="#66c4c4" />
+            </g>
+            <g className="page-header-cargo-box page-header-cargo-box-three">
+              <rect x="405" y="72" width="30" height="35" rx="3" fill="#66c4c4" />
+              <path d="M412 78v23m7-23v23m7-23v23" stroke="#efffff" strokeOpacity=".62" strokeWidth="1.5" />
+              <circle cx="412" cy="72" r="2" fill="#a8e8df" /><circle cx="428" cy="72" r="2" fill="#a8e8df" />
+            </g>
+            <path d="M326 109h128l-10 18c-3 5-8 8-14 8h-78c-10 0-19-6-23-15l-3-11z" fill="#102d43" stroke="#66c4c4" strokeWidth="2" />
+            <circle cx="433" cy="117" r="2" fill="#f4c45a" /><circle cx="441" cy="117" r="2" fill="#f4c45a" />
+            <path d="M433 125q4 4 8 0" stroke="#e6f7f3" strokeLinecap="round" strokeWidth="1.5" />
+          </g>
         </svg>
-        <span className="page-header-art-caption">NETWORK / {pageCode}</span>
+        <span className="page-header-art-caption"><i aria-hidden="true" /> FREIGHT CONTROL / {pageCode}</span>
       </div>
     </div>
   )
@@ -161,7 +196,10 @@ export function EmptyState({
 }) {
   return (
     <div className="empty-state">
-      {icon && <div className="empty-state-icon">{icon}</div>}
+      <div className={`empty-state-visual${icon ? ' has-icon' : ''}`}>
+        {icon && <div className="empty-state-icon">{icon}</div>}
+        <span className="empty-state-mascot"><FreightBrandMark /></span>
+      </div>
       <p className="empty-state-title">{title}</p>
       {description && <p className="empty-state-text">{description}</p>}
       {action && <div className="empty-state-action">{action}</div>}
@@ -173,7 +211,7 @@ export function LoadingState({ label }: { label?: string }) {
   const { t } = useLocale()
   return (
     <div className="loading-state">
-      <div className="spinner" />
+      <span className="loading-state-mascot"><FreightBrandMark /></span>
       <span>{label ?? t('common.loading')}</span>
     </div>
   )

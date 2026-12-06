@@ -1,5 +1,6 @@
 import DashboardHero from './DashboardHero'
 import DashboardOrientation from './DashboardOrientation'
+import ShipmentPulse from './ShipmentPulse'
 import DashboardWorkspace from './DashboardWorkspace'
 import { useDashboardData } from './useDashboardData'
 import './DashboardPage.css'
@@ -18,6 +19,7 @@ export default function DashboardPage() {
         showApprovals={data.canViewApprovals}
       />
       <DashboardOrientation role={data.role} />
+      <ShipmentPulse data={data} />
       <DashboardWorkspace data={data} />
     </div>
   )

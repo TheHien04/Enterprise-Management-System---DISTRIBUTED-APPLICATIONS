@@ -5,7 +5,7 @@ from udpt_common.exceptions import NotFoundError
 
 from app.models.entities import Notification
 from app.repositories.notification_repo import NotificationRepository
-from app.schemas.notification import NotificationCreate
+from app.schemas.notification import NotificationCreate, NotificationPreferences
 
 
 class NotificationService:
@@ -14,6 +14,22 @@ class NotificationService:
 
     async def list_by_user(self, user_id: str) -> list[Notification]:
         return await self.repo.list_by_user(user_id)
+
+    async def get_preferences(self, user_id: str) -> NotificationPreferences:
+        preference = await self.repo.get_preferences(user_id)
+        if not preference:
+            return NotificationPreferences(customer_shipment_updates_enabled=True)
+        return NotificationPreferences.model_validate(preference, from_attributes=True)
+
+    async def set_shipment_updates_preference(
+        self, user_id: str, enabled: bool
+    ) -> NotificationPreferences:
+        preference = await self.repo.set_shipment_updates_preference(user_id, enabled)
+        return NotificationPreferences.model_validate(preference, from_attributes=True)
+
+    async def shipment_updates_enabled(self, user_id: str) -> bool:
+        preference = await self.repo.get_preferences(user_id)
+        return preference.customer_shipment_updates_enabled if preference else True
 
     async def create(self, payload: NotificationCreate) -> Notification:
         if payload.source_event_id:

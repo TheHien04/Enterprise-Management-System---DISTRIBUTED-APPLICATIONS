@@ -1,12 +1,13 @@
-import { FormEvent, useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { FormEvent, useEffect, useState } from 'react'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { defaultHomePath } from '@/config/rbac'
 import { useAuth } from '@/context/AuthContext'
 import { useLocale } from '@/context/LocaleContext'
-import { Icons } from '@/components/ui/icons'
+import { FreightBrandMark } from '@/components/brand/FreightBrand'
 import type { UserRole } from '@/types/auth'
 import { isDemoMode, isOidcConfigured } from '@/config/runtimeConfig'
 import { moveHeroWithPointer, resetHeroPointer } from '@/lib/pointerParallax'
+import { consumePostLoginPath, rememberPostLoginPath } from '@/lib/postLoginRedirect'
 
 const DEMO_ACCOUNTS: { username: string; role: UserRole; labelKey: 'login.demoSales' | 'login.demoManager' | 'login.demoLegal' | 'login.demoAccounting' | 'login.demoOperations' | 'login.demoCustomer' | 'login.demoDirector' | 'login.demoAdmin' }[] = [
   { username: 'sale01', role: 'SALES_STAFF', labelKey: 'login.demoSales' },
@@ -24,10 +25,16 @@ export default function LoginPage() {
   const { login, loginWithOidc, isAuthenticated, hasRole } = useAuth()
   const { t } = useLocale()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const [username, setUsername] = useState(isDemoMode ? 'sale01' : '')
   const [password, setPassword] = useState(isDemoMode ? 'sale01' : '')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    const returnTo = searchParams.get('returnTo')
+    if (returnTo) rememberPostLoginPath(returnTo)
+  }, [searchParams])
 
   if (isAuthenticated) {
     return <Navigate to={defaultHomePath(hasRole)} replace />
@@ -42,7 +49,7 @@ export default function LoginPage() {
       await login(demoUser, demoUser)
       const account = DEMO_ACCOUNTS.find((item) => item.username === demoUser)
       const roleCheck = (...roles: UserRole[]) => Boolean(account && roles.includes(account.role))
-      navigate(defaultHomePath(roleCheck), { replace: true })
+      navigate(consumePostLoginPath(roleCheck), { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : t('login.failed'))
     } finally {
@@ -57,7 +64,7 @@ export default function LoginPage() {
     try {
       const loggedIn = await login(username, password)
       const roleCheck = (...roles: UserRole[]) => roles.some((r) => loggedIn.roles.includes(r))
-      navigate(defaultHomePath(roleCheck), { replace: true })
+      navigate(consumePostLoginPath(roleCheck), { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : t('login.failed'))
     } finally {
@@ -88,7 +95,7 @@ export default function LoginPage() {
         </div>
         <div className="login-brand">
           <div className="login-brand-mark">
-            <div className="login-brand-icon">{Icons.logo}</div>
+            <div className="login-brand-icon brand-mascot-frame"><FreightBrandMark /></div>
             <div>
               <span className="login-brand-name">{t('brand.name')}</span>
               <span className="login-brand-tag">{t('login.brandTag')}</span>

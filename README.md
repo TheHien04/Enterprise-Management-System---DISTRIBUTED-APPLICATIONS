@@ -16,6 +16,8 @@ A coursework-scale logistics platform that connects customer and contract setup,
 - [Run locally](#run-locally)
 - [Verify changes](#verify-changes)
 - [Demo data](#demo-data)
+- [Customer shipment portal](docs/SHIPMENT_CUSTOMER_PORTAL.md)
+- [Shipment document operations](docs/SHIPMENT_DOCUMENT_OPERATIONS.md)
 - [Known limits before real-world use](#known-limits-before-real-world-use)
 - [Project documentation](#project-documentation)
 - [Repository map](#repository-map)
@@ -23,11 +25,11 @@ A coursework-scale logistics platform that connects customer and contract setup,
 
 ## Product tour
 
-**In one sentence:** this app follows a freight agreement from customer setup and approval through shipment activity and billing, while giving each team a role-specific workspace.
+**In one sentence:** this app follows freight agreements from customer setup and approval through shipment activity and billing, with public tracking, customer shipment self-service, and a Sales-reviewed quote-request intake.
 
 Sales creates the customer and agreement. A separate Sales Staff reviewer, Sales Manager, Legal, Accounting, and Director review the configured approval steps. Operations records shipment milestones and service quantities. Accounting checks quantities against effective-dated prices and prepares a statement. Customers see only shipments mapped to their account; Admins inspect audit history and event delivery.
 
-The screenshots below were captured from the local demo on **29 November 2026**. They use fictional course records. Shipment events are entered by Operations in this demo; they are not live GPS or carrier updates. Click any thumbnail to open its full-size capture.
+The screenshots below were captured from the local demo on **29 November 2026**. They use fictional course records and predate the public tracking, document, claim, customer preference, and quote-request updates documented below. Shipment events are entered by Operations in this demo; they are not live GPS or carrier updates. Click any thumbnail to open its full-size capture.
 
 ### Screenshots by role
 
@@ -59,14 +61,14 @@ The populated Customer screenshot is a synthetic local-demo capture showing two 
 
 | Role | Typical work |
 |---|---|
-| Sales staff | Maintain customer records, create freight agreements, submit them, or review a contract assigned to a different Sales Staff user |
+| Sales staff | Maintain customer records, create freight agreements, respond to quote requests, submit agreements, or review a contract assigned to a different Sales Staff user |
 | Legal | Review assigned agreement terms and request changes or approve |
-| Sales manager | Review assigned commercial approvals |
+| Sales manager | Review assigned commercial approvals and the quote-request queue |
 | Director | Complete the final approval stage and view executive-level work |
 | Operations | Record shipment milestones, service quantities, and reefer readings in the demo |
 | Accounting | Reconcile contract prices and recorded activity into billing statements |
-| Customer | Search shipments associated with the customer account and view safe status updates |
-| Admin | Review event-delivery health and manage permitted dead-letter replay actions |
+| Customer | Request freight follow-up, search assigned shipments, download shared PDFs, submit a shipment issue, manage in-app shipment alerts, and export an account-scoped CSV report |
+| Admin | Review event-delivery health, manage permitted dead-letter replay actions, and link or revoke verified customer-portal identities |
 
 Access is enforced by role and customer subject mapping. A role only sees the routes and records authorized for that identity; the UI is not the authorization boundary.
 
@@ -292,18 +294,20 @@ The login page also offers role shortcuts in demo mode. Use them only on a trust
 
 ## Verify changes
 
-The current local verification snapshot was recorded on **29 November 2026**:
+The current local verification snapshot was recorded on **6 December 2026**:
 
 | Check | Result |
 |---|---|
-| Backend unit tests | 153 passed |
-| Backend integration tests on a fresh isolated Compose stack | 18 passed |
-| Frontend tests | 46 passed across 18 test files |
-| Frontend production build | Passed |
-| Ruff lint and format checks | Passed; 288 Python files formatted |
-| Python compile check | Passed |
-| Docker Compose and Kubernetes Kustomize rendering | Passed |
-| Browser screenshots | Sign-in, Sales workspace, approval inbox, Operations dashboard, Accounting billing, Customer portal (populated demo and empty state), and Admin audit captured from the running local demo |
+| Backend unit tests | 186 passed |
+| Backend integration scenarios | 18 skipped because Docker Desktop would not launch (invalid app signature) and the gateway is not running; they require a live isolated stack |
+| Frontend tests | 53 passed across 20 test files |
+| Frontend typecheck and production build | Passed (`npm run build`) |
+| Python quality | Ruff check passed; all 298 Python files pass the format check; `compileall` passed |
+| Runtime configuration | Docker Compose config, base and course-demo Kustomize renders, and PostgreSQL/backup shell syntax passed |
+| Browser visual review | Not run: browser access host is unavailable; the local BrowserAct daemon was also blocked from binding its loopback port, and no browser profile is configured |
+| Dependency and security scans | `npm audit` found 0 vulnerabilities; `pip-audit --local` found no known vulnerabilities among third-party packages (the two local project packages are not published on PyPI); Bandit found 0 medium/high findings |
+| Local Python environment consistency | Reinstalled `udpt-common` metadata from the checked-in `pyproject.toml`; `pip check` now passes |
+| Diff hygiene | `git diff --check` passed |
 
 Re-run the focused suites with:
 
@@ -316,11 +320,13 @@ npm run build
 cd ..
 
 # Backend unit tests (after installing project test dependencies)
-python3 -m venv .venv
+python3.11 -m venv .venv
 . .venv/bin/activate
-python -m pip install -e ".[test]" -e backend/libs/udpt_common
+python -m pip install -c backend/constraints-py311.txt -e ".[test]" -e backend/libs/udpt_common
 env -u DEBUG pytest backend/tests/unit -q
 ```
+
+The checked-in [Python 3.11 constraints](backend/constraints-py311.txt) pin the combined test and service dependency resolution; Docker images and CI installs use the same file. Refresh the pins deliberately with `make lock-python` (requires `uv` and package-index access), review the resulting diff, and run the CI checks. The hashes in that file document approved package artifacts; installs use it as a constraints file and do not enable pip's `--require-hashes` mode.
 
 The live-stack integration suite requires Docker and a clean isolated test stack. See the [integration test fixtures](backend/tests/fixtures/README.md) and [CI workflow](.github/workflows/ci.yml) for the project’s checks.
 
@@ -340,6 +346,9 @@ This project is a demonstrator, not a production logistics platform. Among the r
 - E-signature is simulated by default. The VNPT adapter has not been validated against a registered test tenant.
 - No carrier tenant or production webhook has been configured. Shipment records use demo events unless a provider is explicitly configured and verified.
 - Reefer telemetry accepts API readings; no physical IoT device is connected.
+- Shipment PDF uploads require a private ClamAV scanner; uploads fail closed until it is configured. The [document operations runbook](docs/SHIPMENT_DOCUMENT_OPERATIONS.md) describes the optional local scanner profile and dry-run cleanup command.
+- Quote requests capture route, cargo-ready date, package count, gross weight, volume, dangerous-goods status, and special handling for Sales follow-up; they do not return a freight rate, reserve capacity, or book a carrier. There is no public self-registration: Admin must link an existing OIDC subject to an active customer-master record after the organization's out-of-band identity check. This app records that check but does not independently verify a person with the IdP or customer.
+- Email and SMS are not configured; quote and shipment notifications are in-app only.
 - No independent penetration test, production-scale load test, or real disaster-recovery rehearsal has been completed.
 - Identity-provider behavior, operational monitoring, secret rotation, retention, and recovery objectives must be validated in the target environment.
 
@@ -354,6 +363,8 @@ The full gate list and evidence are maintained in [Production Readiness](docs/PR
 | [Service Map](docs/SERVICE_MAP.md) | Service and use-case mapping |
 | [Production Readiness](docs/PRODUCTION_READINESS.md) | Evidence, limitations, and deployment gates |
 | [Backup and Restore](docs/POSTGRES_BACKUP_RESTORE.md) | PostgreSQL operational runbook |
+| [Shipment and quote-request portal](docs/SHIPMENT_CUSTOMER_PORTAL.md) | Public tracking, account-scoped access, customer claims and documents, and quote-request intake |
+| [Shipment document operations](docs/SHIPMENT_DOCUMENT_OPERATIONS.md) | Customer pagination, fail-closed ClamAV scanning, and dry-run orphan reconciliation |
 | [Integrations](docs/INTEGRATIONS/) | Identity, carrier, shipment visibility, and e-sign boundaries |
 | [Data Guide](data/README.md) | Data source, provenance, transformation, and reuse notice |
 | [Contribution Guide](CONTRIBUTING.md) | Local development conventions |
@@ -373,12 +384,13 @@ frontend/
   src/components/          Shared layout and accessible UI components
   src/pages/               Role workflows and route-level pages
   src/context/             Authentication and shared app state
+  e2e/                     Playwright role, responsive, and accessibility checks
 config/                    Demo data, state machines, and workflow definitions
 data/                      Reference dataset, provenance, and plain-language guide
 docker-compose.yml         Local multi-service demo stack
 infra/k8s/                 Kubernetes base manifests and course overlay
 design-system/             Shared visual tokens and design guidance
-scripts/                   Data, backup, restore, outbox, and DLQ operations
+scripts/                   Data, load, backup, restore, outbox, and DLQ operations
 docs/
   screenshots/             README screenshots from the local demo
   INTEGRATIONS/             Identity, carrier, shipment, and e-sign boundaries

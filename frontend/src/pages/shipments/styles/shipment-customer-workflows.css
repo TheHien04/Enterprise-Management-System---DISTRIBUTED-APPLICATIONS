@@ -1,0 +1,62 @@
+.shipment-documents-panel,
+.shipment-claim-form {
+  display: grid;
+  gap: 12px;
+  padding: 15px;
+  margin: 14px 0;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.shipment-panel-heading,
+.shipment-claim-row-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.shipment-panel-heading > div { min-width: 0; }
+.shipment-panel-heading h2,
+.shipment-panel-heading h3,
+.shipment-claim-form h3 { margin: 0; color: var(--text); font-size: .9rem; }
+.shipment-panel-heading p,
+.shipment-claim-form > p { margin: 5px 0 0; color: var(--text-secondary); font-size: .7rem; line-height: 1.5; }
+.shipment-panel-heading > span { display: grid; min-width: 26px; height: 26px; place-items: center; color: var(--teal-700); background: var(--surface); border: 1px solid var(--border); border-radius: 50%; font-size: .66rem; font-weight: 750; }
+.shipment-document-list { display: grid; gap: 7px; padding: 0; margin: 0; list-style: none; }
+.shipment-document-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+.shipment-document-list li > div { display: grid; min-width: 0; gap: 3px; }
+.shipment-document-list strong { overflow: hidden; color: var(--text); font-size: .7rem; text-overflow: ellipsis; white-space: nowrap; }
+.shipment-document-list span { color: var(--text-muted); font-size: .62rem; }
+.shipment-document-upload { display: grid; grid-template-columns: minmax(0, .72fr) minmax(0, 1.3fr); align-items: end; gap: 8px 10px; padding-top: 12px; border-top: 1px solid var(--border); }
+.shipment-document-upload label { color: var(--text-secondary); font-size: .66rem; font-weight: 650; }
+.shipment-document-upload .input { grid-row: auto; min-width: 0; min-height: 38px; font-size: .68rem; }
+.shipment-document-upload button { justify-self: start; grid-column: 2; }
+.shipment-panel-empty { margin: 0; color: var(--text-muted); font-size: .7rem; }
+.shipment-inline-error { margin: 0; color: var(--danger, #b94138); font-size: .7rem; }
+.shipment-claim-form .form-field { margin: 0; }
+.shipment-claim-form .input { min-height: 38px; font-size: .72rem; }
+.shipment-claim-form textarea.input { resize: vertical; }
+.shipment-claims-panel { display: grid; gap: 15px; padding: 20px; margin-top: 18px; }
+.shipment-claims-panel > .shipment-panel-heading { align-items: center; padding-bottom: 13px; border-bottom: 1px solid var(--border); }
+.shipment-claims-panel .shipment-panel-heading h2 { margin-top: 4px; font-size: 1.05rem; }
+.shipment-claims-list { display: grid; gap: 10px; }
+.shipment-claim-row { display: grid; gap: 10px; padding: 14px; background: var(--surface-muted); border: 1px solid var(--border); border-radius: 8px; }
+.shipment-claim-row-main > div { display: grid; gap: 4px; }
+.shipment-claim-reference { justify-self: start; padding: 0; color: var(--teal-700); background: transparent; border: 0; cursor: pointer; font: inherit; font-size: .76rem; font-weight: 750; }
+.shipment-claim-row-main > div > span { color: var(--text-muted); font-size: .62rem; }
+.shipment-claim-row > p { margin: 0; color: var(--text-secondary); font-size: .73rem; line-height: 1.55; white-space: pre-wrap; }
+.shipment-claim-row > small { color: var(--text-muted); font-size: .66rem; }
+.shipment-claim-review { display: grid; grid-template-columns: minmax(0, 1fr) minmax(160px, .5fr); gap: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.shipment-claim-review label { display: grid; gap: 5px; color: var(--text-muted); font-size: .63rem; }
+.shipment-claim-review .input { min-width: 0; min-height: 36px; font-size: .68rem; }
+.shipment-pagination { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px; padding: 14px; border-top: 1px solid var(--border); }
+.shipment-pagination > span { color: var(--text-muted); font-size: .7rem; }
+
+@media (max-width: 560px) {
+  .shipment-document-upload { grid-template-columns: 1fr; }
+  .shipment-document-upload button { grid-column: auto; }
+  .shipment-claim-review { grid-template-columns: 1fr; }
+  .shipment-document-list li { align-items: flex-start; flex-direction: column; }
+}

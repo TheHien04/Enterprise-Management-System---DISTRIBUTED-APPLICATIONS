@@ -25,15 +25,31 @@ def request_body_limit(
         "fedex",
         "aiv",
     ]
-    is_attachment_upload = (
+    is_contract_attachment_upload = (
         method.upper() == "POST"
         and len(segments) == 6
         and segments[:3] == ["api", "v1", "contracts"]
         and segments[4:] == ["attachments", "upload"]
     )
+    is_shipment_document_upload = method.upper() == "POST" and (
+        (
+            len(segments) == 6
+            and segments[:4] == ["api", "v1", "operations", "shipments"]
+            and segments[5] == "documents"
+        )
+        or (
+            len(segments) == 5
+            and segments[:3] == ["api", "v1", "shipments"]
+            and segments[4] == "documents"
+        )
+    )
     if is_fedex_aiv_webhook:
         return max_webhook_bytes
-    return max_upload_bytes if is_attachment_upload else max_api_bytes
+    return (
+        max_upload_bytes
+        if is_contract_attachment_upload or is_shipment_document_upload
+        else max_api_bytes
+    )
 
 
 class RequestBodyLimitMiddleware:

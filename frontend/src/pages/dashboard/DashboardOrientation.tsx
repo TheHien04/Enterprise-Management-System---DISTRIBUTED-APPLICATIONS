@@ -17,7 +17,7 @@ const START_ACTIONS: Record<UserRole, StartAction> = {
   ACCOUNTING: { to: '/billing', descriptionKey: 'dash.orientation.accounting', labelKey: 'dash.orientation.openBilling' },
   DIRECTOR: { to: '/exceptions', descriptionKey: 'dash.orientation.director', labelKey: 'dash.orientation.openExceptions' },
   ADMIN: { to: '/guide', descriptionKey: 'dash.orientation.admin', labelKey: 'dash.orientation.openGuide' },
-  CUSTOMER: { to: '/shipments', descriptionKey: 'dash.orientation.customer', labelKey: 'dash.orientation.openShipments' },
+  CUSTOMER: { to: '/quotes', descriptionKey: 'dash.orientation.customer', labelKey: 'dash.orientation.openQuotes' },
 }
 
 const BUSINESS_STEPS = [

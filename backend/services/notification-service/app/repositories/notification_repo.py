@@ -3,7 +3,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.entities import Notification
+from app.models.entities import Notification, NotificationPreference
 
 
 class NotificationRepository:
@@ -31,3 +31,27 @@ class NotificationRepository:
         self.session.add(notification)
         await self.session.flush()
         return notification
+
+    async def get_preferences(self, user_id: str) -> NotificationPreference | None:
+        return await self.session.get(NotificationPreference, user_id)
+
+    async def set_shipment_updates_preference(
+        self, user_id: str, enabled: bool
+    ) -> NotificationPreference:
+        from sqlalchemy import func
+        from sqlalchemy.dialects.postgresql import insert
+
+        stmt = (
+            insert(NotificationPreference)
+            .values(user_id=user_id, customer_shipment_updates_enabled=enabled)
+            .on_conflict_do_update(
+                index_elements=[NotificationPreference.user_id],
+                set_={
+                    "customer_shipment_updates_enabled": enabled,
+                    "updated_at": func.now(),
+                },
+            )
+            .returning(NotificationPreference)
+        )
+        result = await self.session.scalar(stmt)
+        return result

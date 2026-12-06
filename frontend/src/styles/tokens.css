@@ -1,5 +1,19 @@
 /* Canonical design tokens: port navy, sea-glass teal, cargo gold. */
 :root {
+  /* Stable brand colors shared by public pages and authenticated workspaces. */
+  --brand-navy-950: #071b2c;
+  --brand-navy-900: #102d43;
+  --brand-teal-700: #076a74;
+  --brand-teal-600: #087c87;
+  --brand-teal-400: #66c4c4;
+  --brand-gold-500: #e4a62c;
+  --brand-gold-400: #f4c45a;
+  --brand-surface: #ffffff;
+  --brand-background: #f1f5f6;
+  --brand-ink: #142431;
+  --brand-ink-muted: #465a67;
+  --brand-border: #d9e3e6;
+
   --navy-950: #071b2c;
   --navy-900: #102d43;
   --navy-800: #23455b;
@@ -18,7 +32,7 @@
   --surface-elev: #fff;
   --text: #142431;
   --text-secondary: #465a67;
-  --text-muted: #6b7e89;
+  --text-muted: #5f707b;
   --text-inverse: #f8fafc;
   --primary: #087c87;
   --primary-hover: #066872;

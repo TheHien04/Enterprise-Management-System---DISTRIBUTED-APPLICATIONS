@@ -12,6 +12,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useLocale } from '@/context/LocaleContext'
 import { useTheme } from '@/context/ThemeContext'
 import { Icons } from '@/components/ui/icons'
+import { FreightBrandMark } from '@/components/brand/FreightBrand'
 import { buildExceptions, countBySeverity } from '@/lib/exceptions'
 import type { NotificationItem } from '@/types/domain'
 import type { UserRole } from '@/types/auth'
@@ -54,7 +55,7 @@ export default function AppLayout() {
   const showPricing = hasRole('SALES_STAFF', 'SALES_MANAGER', 'DIRECTOR', 'ADMIN')
   const showBilling = hasRole('ACCOUNTING', 'DIRECTOR', 'ADMIN')
   const primaryRole = (user?.roles[0] ?? 'SALES_STAFF') as UserRole
-  const userId = user?.username ?? ''
+  const userId = user?.subject ?? ''
 
   const refreshChrome = useCallback(async () => {
     if (!userId) return
@@ -203,6 +204,9 @@ export default function AppLayout() {
   const unread = notifications.filter((n) => !n.read)
   const unreadCount = unread.length
   const latestUnread = unread.slice(0, 5)
+  const notificationLabel = unreadCount > 0
+    ? `${t('nav.notifications')} ${unreadCount > 99 ? '99+' : unreadCount}`
+    : t('nav.notifications')
 
   return (
     <div className={`layout${sidebarOpen ? ' sidebar-open' : ''}`}>
@@ -215,7 +219,7 @@ export default function AppLayout() {
 
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-icon">{Icons.logo}</div>
+          <div className="brand-icon brand-mascot-frame"><FreightBrandMark /></div>
           <div className="brand-text">
             <span className="brand-name">{t('brand.name')}</span>
             <span className="brand-tag">{t('brand.tag')}</span>
@@ -282,7 +286,6 @@ export default function AppLayout() {
                 type="button"
                 className="cmd-trigger"
                 onClick={() => setCmdOpen(true)}
-                aria-label={t('cmd.open')}
               >
                 {Icons.search}
                 <span className="cmd-trigger-label">{t('cmd.open')}</span>
@@ -295,7 +298,7 @@ export default function AppLayout() {
                 <button
                   type="button"
                   className="icon-btn notif-btn"
-                  aria-label={t('nav.notifications')}
+                  aria-label={notificationLabel}
                   aria-expanded={notifOpen}
                   onClick={() => setNotifOpen((o) => !o)}
                 >

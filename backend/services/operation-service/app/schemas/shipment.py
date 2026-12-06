@@ -1,10 +1,12 @@
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 ShipmentPriority = Literal["STANDARD", "HIGH", "CRITICAL"]
+TransportMode = Literal["ROAD", "RAIL", "SEA", "AIR", "MULTIMODAL", "NOT_SPECIFIED"]
 ShipmentStatus = Literal["PLANNED", "IN_TRANSIT", "DELIVERED", "EXCEPTION", "CANCELLED"]
 ShipmentRisk = Literal["ON_TRACK", "WATCH", "LATE", "EXCEPTION", "DELIVERED"]
 EventType = Literal["SHIPMENT", "TRANSPORT", "EQUIPMENT"]
@@ -32,6 +34,7 @@ class ShipmentCreate(BaseModel):
     shipment_reference: str = Field(min_length=2, max_length=64)
     carrier_name: str = Field(min_length=2, max_length=100)
     tracking_reference: str = Field(min_length=2, max_length=100)
+    transport_mode: TransportMode = "NOT_SPECIFIED"
     customer_reference: str | None = Field(default=None, max_length=100)
     origin_location_code: str = Field(
         min_length=5, max_length=5, pattern=r"^[A-Za-z]{2}[A-Za-z0-9]{3}$"
@@ -144,6 +147,7 @@ class ShipmentOut(BaseModel):
     shipment_reference: str
     carrier_name: str
     tracking_reference: str
+    transport_mode: TransportMode
     customer_reference: str | None
     origin_location_code: str
     destination_location_code: str
@@ -196,6 +200,173 @@ class ShipmentWeatherRiskOut(BaseModel):
     scope_note: str
 
 
+class PublicShipmentTrackingOut(BaseModel):
+    """Minimal carrier-facing status projection; excludes customer and internal fields."""
+
+    shipment_reference: str
+    tracking_reference: str
+    carrier_name: str
+    transport_mode: TransportMode
+    origin_location_code: str
+    destination_location_code: str
+    status: ShipmentStatus
+    risk_level: ShipmentRisk
+    planned_arrival_at: datetime
+    estimated_arrival_at: datetime | None
+    last_milestone: ShipmentMilestone | None
+    last_event_at: datetime | None
+    last_event_location_code: str | None
+
+
+ClaimType = Literal["DAMAGE", "DELAY", "MISSING", "DOCUMENT", "OTHER"]
+ClaimStatus = Literal["OPEN", "UNDER_REVIEW", "NEED_INFORMATION", "RESOLVED", "REJECTED"]
+DocumentType = Literal[
+    "COMMERCIAL_INVOICE",
+    "PACKING_LIST",
+    "BILL_OF_LADING",
+    "PROOF_OF_DELIVERY",
+    "OTHER",
+]
+
+
+class ShipmentClaimCreate(BaseModel):
+    claim_type: ClaimType
+    description: str = Field(min_length=10, max_length=2000)
+
+    @field_validator("description")
+    @classmethod
+    def normalize_description(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 10:
+            raise ValueError("Please provide at least 10 characters")
+        return value
+
+
+class ShipmentClaimUpdate(BaseModel):
+    status: ClaimStatus
+    resolution_note: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("resolution_note")
+    @classmethod
+    def normalize_resolution_note(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+
+class ShipmentClaimOut(BaseModel):
+    id: UUID
+    shipment_id: UUID
+    shipment_reference: str
+    claim_type: ClaimType
+    status: ClaimStatus
+    description: str
+    resolution_note: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ShipmentDocumentOut(BaseModel):
+    id: UUID
+    shipment_id: UUID
+    shipment_reference: str
+    document_type: DocumentType
+    file_name: str
+    content_type: Literal["application/pdf"]
+    size_bytes: int
+    created_at: datetime
+
+
+QuoteRequestStatus = Literal["NEW", "UNDER_REVIEW", "RESPONDED", "CLOSED"]
+
+
+class QuoteRequestCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    origin_location_code: str = Field(
+        min_length=5, max_length=5, pattern=r"^[A-Za-z]{2}[A-Za-z0-9]{3}$"
+    )
+    destination_location_code: str = Field(
+        min_length=5, max_length=5, pattern=r"^[A-Za-z]{2}[A-Za-z0-9]{3}$"
+    )
+    transport_mode: Literal["ROAD", "RAIL", "SEA", "AIR", "MULTIMODAL"]
+    ready_date: date
+    cargo_description: str = Field(min_length=10, max_length=2000)
+    package_count: int | None = Field(default=None, ge=1, le=100_000)
+    gross_weight_kg: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=3)
+    volume_cbm: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=3)
+    dangerous_goods_status: Literal["YES", "NO", "UNKNOWN"] = "UNKNOWN"
+    special_handling_instructions: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("cargo_description")
+    @classmethod
+    def trim_cargo_description(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 10:
+            raise ValueError("Cargo description must contain at least 10 non-space characters")
+        return value
+
+    @field_validator("special_handling_instructions")
+    @classmethod
+    def trim_special_handling(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        return normalized or None
+
+    @field_validator("ready_date")
+    @classmethod
+    def require_non_past_ready_date(cls, value: date) -> date:
+        if value < date.today():
+            raise ValueError("Cargo ready date must be today or later")
+        return value
+
+    @field_validator("origin_location_code", "destination_location_code")
+    @classmethod
+    def normalize_quote_location(cls, value: str) -> str:
+        return value.strip().upper()
+
+    @model_validator(mode="after")
+    def validate_quote_route(self):
+        if self.origin_location_code == self.destination_location_code:
+            raise ValueError("Origin and destination must be different")
+        return self
+
+
+class QuoteRequestUpdate(BaseModel):
+    status: QuoteRequestStatus
+    response_note: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("response_note")
+    @classmethod
+    def normalize_quote_response(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if len(normalized) > 2000:
+            raise ValueError("Response note must be 2,000 characters or fewer")
+        return normalized or None
+
+
+class QuoteRequestOut(BaseModel):
+    id: UUID
+    customer_id: UUID | None
+    company_name: str
+    customer_verified: bool
+    origin_location_code: str
+    destination_location_code: str
+    transport_mode: Literal["ROAD", "RAIL", "SEA", "AIR", "MULTIMODAL"]
+    ready_date: date
+    cargo_description: str
+    package_count: int | None
+    gross_weight_kg: float | None
+    volume_cbm: float | None
+    dangerous_goods_status: Literal["YES", "NO", "UNKNOWN"]
+    special_handling_instructions: str | None
+    status: QuoteRequestStatus
+    response_note: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
 class CustomerShipmentEventOut(BaseModel):
     id: UUID
     event_type: EventType
@@ -212,6 +383,7 @@ class CustomerShipmentOut(BaseModel):
     shipment_reference: str
     carrier_name: str
     tracking_reference: str
+    transport_mode: TransportMode
     origin_location_code: str
     destination_location_code: str
     planned_departure_at: datetime
@@ -224,6 +396,20 @@ class CustomerShipmentOut(BaseModel):
     estimated_arrival_source: str | None = None
     last_event_at: datetime | None
     event_count: int
+
+
+class CustomerShipmentPageOut(BaseModel):
+    items: list[CustomerShipmentOut]
+    limit: int
+    offset: int
+    has_more: bool
+    next_offset: int | None
+
+    @model_validator(mode="after")
+    def validate_continuation(self):
+        if self.has_more != (self.next_offset is not None):
+            raise ValueError("next_offset must be present exactly when has_more is true")
+        return self
 
 
 class CustomerShipmentDetailOut(BaseModel):

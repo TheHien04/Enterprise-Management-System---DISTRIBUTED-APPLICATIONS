@@ -308,6 +308,12 @@ def test_service_policy_limits_direct_calls_to_required_routes():
         ("pricing-service", "workflow-service", "POST", "/api/v1/workflows/start"),
         ("billing-service", "workflow-service", "POST", "/api/v1/workflows/start"),
         ("workflow-service", "contract-service", "POST", "/api/v1/internal/workflow-status"),
+        (
+            "operation-service",
+            "contract-service",
+            "POST",
+            "/api/v1/internal/customer-portal-accounts/resolve",
+        ),
         ("workflow-service", "pricing-service", "POST", "/api/v1/internal/workflow-status"),
         ("workflow-service", "billing-service", "POST", "/api/v1/internal/workflow-status"),
         ("contract-service", "notification-service", "POST", "/api/v1/notifications"),
@@ -344,6 +350,15 @@ def test_service_policy_limits_direct_calls_to_required_routes():
     )
     assert not is_allowed_internal_call(
         "notification-service", "billing-service", "GET", "/api/v1/billing-sheets"
+    )
+    assert not is_allowed_internal_call(
+        "operation-service",
+        "contract-service",
+        "GET",
+        "/api/v1/internal/customer-portal-accounts/resolve",
+    )
+    assert not is_allowed_internal_call(
+        "operation-service", "contract-service", "POST", "/api/v1/internal/customers"
     )
 
 

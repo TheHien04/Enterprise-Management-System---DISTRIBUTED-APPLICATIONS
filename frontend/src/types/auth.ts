@@ -10,6 +10,7 @@ export type UserRole =
 
 export interface AuthUser {
   username: string
+  subject: string
   roles: UserRole[]
   fullName: string
 }

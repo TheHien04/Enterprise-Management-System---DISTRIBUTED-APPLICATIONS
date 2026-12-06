@@ -6,6 +6,7 @@ import ProtectedRoute from './ProtectedRoute'
 import RoleRoute from './RoleRoute'
 
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'))
+const PublicLandingPage = lazy(() => import('@/pages/public/PublicLandingPage'))
 const OidcCallbackPage = lazy(() => import('@/pages/auth/OidcCallbackPage'))
 const DashboardPage = lazy(() => import('@/pages/dashboard/DashboardPage'))
 const GettingStartedPage = lazy(() => import('@/pages/guide/GettingStartedPage'))
@@ -19,6 +20,7 @@ const PriceListsPage = lazy(() => import('@/pages/pricing/PriceListsPage'))
 const PriceListDetailPage = lazy(() => import('@/pages/pricing/PriceListDetailPage'))
 const VolumesPage = lazy(() => import('@/pages/operations/VolumesPage'))
 const ShipmentsPage = lazy(() => import('@/pages/shipments/ShipmentsPage'))
+const QuoteRequestsPage = lazy(() => import('@/pages/quotes/QuoteRequestsPage'))
 const BillingPage = lazy(() => import('@/pages/billing/BillingPage'))
 const BillingDetailPage = lazy(() => import('@/pages/billing/BillingDetailPage'))
 const EsignPage = lazy(() => import('@/pages/esign/EsignPage'))
@@ -42,13 +44,13 @@ export default function AppRoutes() {
   return (
     <Suspense fallback={<LoadingState label="Loading page…" />}>
       <Routes>
+        <Route path="/" element={<PublicLandingPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/auth/callback" element={<OidcCallbackPage />} />
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>
             <Route element={<RouteLoadingBoundary />}>
               <Route element={<RoleRoute />}>
-                <Route path="/" element={<Navigate to="/dashboard" replace />} />
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/guide" element={<GettingStartedPage />} />
                 <Route path="/exceptions" element={<ExceptionsPage />} />
@@ -62,6 +64,7 @@ export default function AppRoutes() {
                 <Route path="/pricing/:id" element={<PriceListDetailPage />} />
                 <Route path="/operations" element={<VolumesPage />} />
                 <Route path="/shipments" element={<ShipmentsPage />} />
+                <Route path="/quotes" element={<QuoteRequestsPage />} />
                 <Route path="/billing" element={<BillingPage />} />
                 <Route path="/billing/:id" element={<BillingDetailPage />} />
                 <Route path="/esign" element={<EsignPage />} />

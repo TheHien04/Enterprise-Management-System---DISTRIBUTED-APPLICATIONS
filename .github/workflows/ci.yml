@@ -23,9 +23,10 @@ jobs:
       - name: Install shared and service dependency sets
         run: |
           python -m pip install --quiet --upgrade 'pip>=26.2' pip-audit
-          python -m pip install --quiet --editable backend/libs/udpt_common
+          python -m pip install --quiet --no-deps --editable backend/libs/udpt_common
+          python -m pip install --quiet -c backend/constraints-py311.txt -r backend/libs/udpt_common/requirements.txt
           for requirements in backend/gateway/requirements.txt backend/services/*/requirements.txt; do
-            python -m pip install --quiet --upgrade -r "${requirements}"
+            python -m pip install --quiet -c backend/constraints-py311.txt -r "${requirements}"
           done
       - name: Audit the combined installed dependency set
         run: pip-audit --local
@@ -63,7 +64,10 @@ jobs:
         run: |
           ruff format --check backend/gateway backend/libs backend/services backend/tests scripts
       - name: Validate bootstrap shell syntax
-        run: sh -n infra/k8s/base/postgres/bootstrap-databases.sh
+        run: |
+          sh -n infra/k8s/base/postgres/bootstrap-databases.sh
+          sh -n scripts/compile_python_constraints.sh
+          python scripts/check_common_requirements.py
       - name: Verify required artefacts
         run: |
           test -f README.md
@@ -74,6 +78,7 @@ jobs:
           test -f docs/UDPT-09-Report.pdf
           test -f docs/ARCHITECTURE.md
           test -f docs/PRODUCTION_READINESS.md
+          test -f docs/SHIPMENT_DOCUMENT_OPERATIONS.md
           test -f docs/SERVICE_MAP.md
           test -f docs/TEAM_ASSIGNMENT.md
           test -f docker-compose.yml
@@ -83,9 +88,16 @@ jobs:
           test -f config/state_machines.json
           test -f config/workflow_definitions.json
           test -f frontend/package-lock.json
+          test -f frontend/playwright.config.ts
+          test -f frontend/e2e/portal.spec.ts
           test -f frontend/src/api/modules.ts
           test -f frontend/src/api/modules/operations.ts
           test -f .github/workflows/ci.yml
+          test -f backend/constraints-py311.txt
+          test -f backend/libs/udpt_common/requirements.txt
+          test -f scripts/check_common_requirements.py
+          test -f scripts/compile_python_constraints.sh
+          test -f backend/services/operation-service/scripts/reconcile_shipment_documents.py
           test -f infra/k8s/base/kustomization.yaml
           test -f infra/k8s/overlays/course-demo/kustomization.yaml
           test -f infra/k8s/base/app-config.yaml
@@ -100,7 +112,9 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install test dependencies
-        run: pip install --quiet -e ".[test]" -e backend/libs/udpt_common
+        run: |
+          pip install --quiet --no-deps -e backend/libs/udpt_common
+          pip install --quiet -c backend/constraints-py311.txt -e ".[test]" -r backend/libs/udpt_common/requirements.txt
       - name: Run unit tests
         run: pytest backend/tests/unit -q
 
@@ -114,7 +128,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install test dependencies
-        run: pip install --quiet -e ".[test]"
+        run: pip install --quiet -c backend/constraints-py311.txt -e ".[test]"
       - name: Configure local demo stack
         run: cp .env.example .env
       - name: Build and start Compose stack
@@ -135,6 +149,56 @@ jobs:
           UDPT_GATEWAY_URL: http://127.0.0.1:8080
           UDPT_REQUIRE_INTEGRATION: "true"
         run: pytest backend/tests/integration -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install browser-test dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Install Chromium for browser tests
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Run browser, role, responsive, and accessibility checks
+        working-directory: frontend
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:5173
+        run: npm run test:e2e
+      - name: Run bounded read-only API load smoke check
+        run: |
+          token="$(python -c 'import httpx; response = httpx.post("http://127.0.0.1:8080/api/v1/auth/login", json={"username": "ops01", "password": "ops01"}, timeout=10); response.raise_for_status(); print(response.json()["access_token"])')"
+          UDPT_BEARER_TOKEN="$token" python scripts/benchmark_locations.py \
+            --requests 60 --concurrency 2 --max-p95-ms 1000
+          unset token
+      - name: Rehearse PostgreSQL backup and restore on the isolated CI stack
+        env:
+          POSTGRES_USER: udpt
+        run: |
+          set -euo pipefail
+          backup_root="/tmp/udpt-dr-rehearsal"
+          before="$(docker compose exec -T postgres psql -U "$POSTGRES_USER" -d operation_db -Atc 'SELECT count(*) FROM logistics_dataset_versions')"
+          test "$before" -gt 0
+          BACKUP_DIR="$backup_root" bash scripts/backup_postgres.sh --quiesce
+          archive="$(find "$backup_root" -mindepth 1 -maxdepth 1 -type d ! -name '.*' -print -quit)"
+          test -n "$archive"
+          docker compose exec -T postgres psql -U "$POSTGRES_USER" -d operation_db -v ON_ERROR_STOP=1 -c 'DELETE FROM logistics_dataset_versions'
+          restore_started="$(date +%s)"
+          bash scripts/restore_postgres.sh "$archive" --confirm
+          after="$(docker compose exec -T postgres psql -U "$POSTGRES_USER" -d operation_db -Atc 'SELECT count(*) FROM logistics_dataset_versions')"
+          test "$before" = "$after"
+          restore_seconds="$(( $(date +%s) - restore_started ))"
+          echo "Restored operation dataset version rows; observed restore command duration: ${restore_seconds}s"
+          docker compose up -d
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8080/health >/dev/null; then
+              exit 0
+            fi
+            sleep 5
+          done
+          docker compose ps
+          docker compose logs --tail=100
+          exit 1
       - name: Stop Compose stack
         if: always()
         run: |

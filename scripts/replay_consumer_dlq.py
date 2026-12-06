@@ -9,6 +9,20 @@ import json
 import os
 
 
+def decode_dead_letter_record(raw: bytes | None, *, partition: int, offset: int) -> dict:
+    try:
+        record = json.loads(raw.decode("utf-8"))
+    except (AttributeError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(
+            f"Cannot inspect malformed DLQ JSON at partition={partition} offset={offset}"
+        ) from exc
+    if not isinstance(record, dict):
+        raise ValueError(
+            f"DLQ record is not a JSON object at partition={partition} offset={offset}"
+        )
+    return record
+
+
 async def find_dead_letter(bootstrap_servers: str, dead_letter_id: str) -> dict | None:
     from aiokafka import AIOKafkaConsumer, TopicPartition
     from udpt_common.kafka_events import DOMAIN_EVENTS_DLQ_TOPIC
@@ -17,7 +31,6 @@ async def find_dead_letter(bootstrap_servers: str, dead_letter_id: str) -> dict 
         bootstrap_servers=bootstrap_servers,
         enable_auto_commit=False,
         auto_offset_reset="earliest",
-        value_deserializer=lambda value: json.loads(value.decode("utf-8")),
     )
     await consumer.start()
     try:
@@ -42,8 +55,10 @@ async def find_dead_letter(bootstrap_servers: str, dead_letter_id: str) -> dict 
             records = await consumer.getmany(*unfinished, timeout_ms=1000, max_records=500)
             for messages in records.values():
                 for message in messages:
-                    record = message.value
-                    if isinstance(record, dict) and record.get("dead_letter_id") == dead_letter_id:
+                    record = decode_dead_letter_record(
+                        message.value, partition=message.partition, offset=message.offset
+                    )
+                    if record.get("dead_letter_id") == dead_letter_id:
                         return record
     finally:
         await consumer.stop()
@@ -59,9 +74,19 @@ async def replay_record(bootstrap_servers: str, record: dict) -> None:
     event = record.get("event")
     if not isinstance(event, dict):
         raise ValueError("DLQ record does not contain an event object")
+    event_id = event.get("event_id")
     event_type = event.get("event_type")
     payload = event.get("payload")
-    if not isinstance(event_type, str) or not event_type.strip() or not isinstance(payload, dict):
+    if not isinstance(event_id, str) or not event_id.strip() or len(event_id) > 36:
+        raise ValueError(
+            "DLQ event has no valid event_id; refusing replay because consumers cannot deduplicate it"
+        )
+    if (
+        not isinstance(event_type, str)
+        or not event_type.strip()
+        or len(event_type) > 64
+        or not isinstance(payload, dict)
+    ):
         raise ValueError("DLQ event envelope is malformed; refusing replay")
 
     producer = create_event_producer(bootstrap_servers)

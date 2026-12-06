@@ -32,7 +32,7 @@ export default function ApprovalsPage() {
   const { showToast } = useToast()
   const { t } = useLocale()
   const role = user?.roles?.[0] ?? 'SALES_MANAGER'
-  const username = user?.username ?? ''
+  const subject = user?.subject ?? ''
   const inbox = useAsync(async () => (await workflowsApi.inbox(role)).data, [role])
   const [acting, setActing] = useState<string | null>(null)
   const [modalAction, setModalAction] = useState<WorkflowAction | null>(null)
@@ -52,14 +52,14 @@ export default function ApprovalsPage() {
     if (filter === 'mine') {
       const mine = rows.filter(
         (item) =>
-          item.current_assignee_user_id === username ||
+          item.current_assignee_user_id === subject ||
           item.current_assignee_role === role ||
-          item.submitted_by === username,
+          item.submitted_by === subject,
       )
       return mine.length > 0 ? mine : rows
     }
     return rows
-  }, [filter, inbox.data, role, username])
+  }, [filter, inbox.data, role, subject])
 
   const urgentCount = useMemo(
     () =>

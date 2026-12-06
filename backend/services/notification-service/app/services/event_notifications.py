@@ -26,8 +26,15 @@ def build_notification_payload(event_type: str | None, payload: dict) -> dict | 
             "source_event_id": payload.get("_event_id"),
         }
 
+    recipient = payload.get("user_id") or payload.get("submitted_by")
+    if not isinstance(recipient, str):
+        return None
+    recipient = recipient.strip()
+    if not recipient or len(recipient) > 128:
+        return None
+
     return {
-        "user_id": str(payload.get("user_id") or payload.get("submitted_by") or "sale01"),
+        "user_id": recipient,
         "title": str(payload.get("title") or event_type.replace("_", " ").title()),
         "body": str(payload.get("body") or payload.get("message") or ""),
         "event_type": event_type,

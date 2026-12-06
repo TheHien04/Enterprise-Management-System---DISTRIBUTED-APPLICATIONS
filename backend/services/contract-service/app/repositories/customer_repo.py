@@ -5,7 +5,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.entities import Contract, ContractAppendix, Customer
+from app.models.entities import (
+    Contract,
+    ContractAppendix,
+    Customer,
+    CustomerPortalAccount,
+)
 
 
 class CustomerRepository:
@@ -27,6 +32,48 @@ class CustomerRepository:
         self.session.add(customer)
         await self.session.flush()
         return customer
+
+    async def list_portal_accounts(self, customer_id: UUID) -> list[CustomerPortalAccount]:
+        result = await self.session.scalars(
+            select(CustomerPortalAccount)
+            .where(CustomerPortalAccount.customer_id == customer_id)
+            .order_by(CustomerPortalAccount.created_at.desc(), CustomerPortalAccount.id)
+        )
+        return list(result)
+
+    async def get_portal_account(self, account_id: UUID) -> CustomerPortalAccount | None:
+        return await self.session.get(CustomerPortalAccount, account_id)
+
+    async def get_active_portal_account_by_subject(
+        self, subject: str
+    ) -> CustomerPortalAccount | None:
+        result = await self.session.scalars(
+            select(CustomerPortalAccount)
+            .where(
+                CustomerPortalAccount.oidc_subject == subject,
+                CustomerPortalAccount.active.is_(True),
+            )
+            .limit(1)
+        )
+        return result.first()
+
+    async def get_active_customer_for_subject(self, subject: str) -> Customer | None:
+        result = await self.session.scalars(
+            select(Customer)
+            .join(CustomerPortalAccount, CustomerPortalAccount.customer_id == Customer.id)
+            .where(
+                CustomerPortalAccount.oidc_subject == subject,
+                CustomerPortalAccount.active.is_(True),
+                Customer.status == "ACTIVE",
+            )
+            .limit(1)
+        )
+        return result.first()
+
+    async def add_portal_account(self, account: CustomerPortalAccount) -> CustomerPortalAccount:
+        self.session.add(account)
+        await self.session.flush()
+        return account
 
 
 class ContractRepository:

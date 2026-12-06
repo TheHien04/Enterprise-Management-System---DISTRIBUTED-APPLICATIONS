@@ -39,6 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const session = await getCurrentSession()
         const nextUser: AuthUser = {
           username: session.username,
+          subject: session.subject,
           roles: session.roles,
           fullName: session.full_name,
         }

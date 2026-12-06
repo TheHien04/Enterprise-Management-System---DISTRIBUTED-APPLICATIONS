@@ -72,7 +72,7 @@ async def test_customer_mapping_is_admin_only_scoped_and_generates_sanitized_upd
         "/api/v1/operations/shipments/customer", headers=customer_headers
     )
     assert customer_list.status_code == 200, customer_list.text
-    customer_rows = customer_list.json()["data"]
+    customer_rows = customer_list.json()["data"]["items"]
     customer_ids = {row["id"] for row in customer_rows}
     assert assigned["id"] in customer_ids
     assert unassigned["id"] not in customer_ids

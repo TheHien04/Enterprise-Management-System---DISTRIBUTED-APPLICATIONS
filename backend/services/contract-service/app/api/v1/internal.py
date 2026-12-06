@@ -11,7 +11,12 @@ from app.repositories.customer_repo import (
     ContractRepository,
     CustomerRepository,
 )
-from app.schemas.customer import AppendixOut, WorkflowStatusCallback
+from app.schemas.customer import (
+    AppendixOut,
+    PortalCustomerIdentity,
+    PortalSubjectResolve,
+    WorkflowStatusCallback,
+)
 from app.services.customer_service import AppendixService, ContractService
 
 router = APIRouter(prefix="/internal", tags=["Internal"], include_in_schema=False)
@@ -79,3 +84,42 @@ async def workflow_status_callback(
             message="Appendix status synced from workflow",
         )
     raise ForbiddenError("Unsupported document type")
+
+
+@router.post(
+    "/customer-portal-accounts/resolve",
+    response_model=SuccessResponse[PortalCustomerIdentity | None],
+)
+async def resolve_customer_portal_identity(
+    request: Request,
+    payload: PortalSubjectResolve,
+    session: AsyncSession = Depends(get_db),
+    x_internal_service: str | None = Header(default=None),
+    x_internal_timestamp: str | None = Header(default=None),
+    x_internal_signature: str | None = Header(default=None),
+):
+    if x_internal_service != "operation-service" or not verify_internal_service(
+        x_internal_service,
+        x_internal_timestamp,
+        x_internal_signature,
+        method=request.method,
+        path=request.url.path,
+        body=await request.body(),
+    ):
+        from udpt_common.exceptions import ForbiddenError
+
+        raise ForbiddenError("Internal endpoint only")
+
+    customer = await CustomerRepository(session).get_active_customer_for_subject(
+        payload.oidc_subject
+    )
+    if not customer:
+        return SuccessResponse(data=None)
+    return SuccessResponse(
+        data=PortalCustomerIdentity(
+            customer_id=customer.id,
+            customer_code=customer.code,
+            customer_name=customer.name,
+            status=customer.status,
+        )
+    )

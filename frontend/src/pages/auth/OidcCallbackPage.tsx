@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLocale } from '@/context/LocaleContext'
 import { useAuth } from '@/context/AuthContext'
-import { defaultHomePath } from '@/config/rbac'
 import type { UserRole } from '@/types/auth'
+import { consumePostLoginPath } from '@/lib/postLoginRedirect'
 
 export default function OidcCallbackPage() {
   const { completeOidcLogin } = useAuth()
@@ -18,7 +18,7 @@ export default function OidcCallbackPage() {
     void completeOidcLogin()
       .then((user) => {
         const roleCheck = (...roles: UserRole[]) => roles.some((role) => user.roles.includes(role))
-        navigate(defaultHomePath(roleCheck), { replace: true })
+        navigate(consumePostLoginPath(roleCheck), { replace: true })
       })
       .catch(() => setError(t('login.oidcCallbackFailed')))
   }, [completeOidcLogin, navigate, t])

@@ -3,6 +3,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useLocale } from '@/context/LocaleContext'
 import { canAccessPath, roleDepartmentLabel } from '@/config/rbac'
 import { Icons } from '@/components/ui/icons'
+import { FreightBrandMark } from '@/components/brand/FreightBrand'
 import { PageHeader } from '@/components/ui'
 import type { MessageKey } from '@/i18n/messages'
 import type { UserRole } from '@/types/auth'
@@ -19,7 +20,7 @@ const FIRST_STEP: Record<UserRole, { to: string; labelKey: MessageKey; summaryKe
   ACCOUNTING: { to: '/billing', labelKey: 'guide.openBilling', summaryKey: 'guide.roleAccounting' },
   DIRECTOR: { to: '/exceptions', labelKey: 'guide.openExceptions', summaryKey: 'guide.roleDirector' },
   ADMIN: { to: '/observability', labelKey: 'guide.openObservatory', summaryKey: 'guide.roleAdmin' },
-  CUSTOMER: { to: '/shipments', labelKey: 'guide.openShipments', summaryKey: 'guide.roleCustomer' },
+  CUSTOMER: { to: '/quotes', labelKey: 'guide.openQuotes', summaryKey: 'guide.roleCustomer' },
 }
 
 function makeStages(hasRole: (...roles: UserRole[]) => boolean, t: (key: MessageKey) => string) {
@@ -30,6 +31,7 @@ function makeStages(hasRole: (...roles: UserRole[]) => boolean, t: (key: Message
       description: t('guide.stage1Desc'),
       icon: Icons.customers,
       links: availableLinks(
+        { to: '/quotes', labelKey: 'guide.openQuotes' },
         { to: '/customers', labelKey: 'guide.openCustomers' },
         { to: '/contracts', labelKey: 'guide.openContracts' },
       ),
@@ -118,7 +120,7 @@ export default function GettingStartedPage() {
           <span className="guide-orbit guide-orbit-two" />
           <span className="guide-art-node guide-art-node-a" />
           <span className="guide-art-node guide-art-node-b" />
-          <span className="guide-art-hub">{Icons.logo}</span>
+          <span className="guide-art-hub brand-mascot-frame"><FreightBrandMark /></span>
           <span className="guide-art-caption">AGREEMENT → SHIPMENT → BILL</span>
         </div>
       </section>

@@ -19,11 +19,20 @@ class Settings(BaseSettings):
     kafka_bootstrap_servers: str = "kafka:9092"
     jwt_algorithm: str = "HS256"
     audit_service_url: str = "http://audit-service:8007"
+    contract_service_url: str = "http://contract-service:8001"
     logistics_locations_file: str = "/data/logistics_locations.csv"
     fedex_api_key: str = ""
     fedex_secret_key: str = ""
     fedex_environment: Literal["sandbox", "production"] = "sandbox"
     weather_forecast_enabled: bool = True
+    minio_endpoint: str = "minio:9000"
+    minio_access_key: str = ""
+    minio_secret_key: str = ""
+    shipment_documents_bucket: str = "shipment-documents"
+    minio_secure: bool = False
+    clamav_host: str = ""
+    clamav_port: int = 3310
+    clamav_timeout_seconds: float = 15.0
 
     @property
     def fedex_tracking_enabled(self) -> bool:

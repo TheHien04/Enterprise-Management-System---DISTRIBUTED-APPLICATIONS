@@ -12,6 +12,7 @@ from sqlalchemy import (
     Integer,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
     func,
 )
@@ -113,6 +114,12 @@ class Shipment(Base):
     shipment_reference: Mapped[str] = mapped_column(String(64), nullable=False)
     carrier_name: Mapped[str] = mapped_column(String(100), nullable=False)
     tracking_reference: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    transport_mode: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="NOT_SPECIFIED",
+        server_default="NOT_SPECIFIED",
+    )
     customer_reference: Mapped[str | None] = mapped_column(String(100), nullable=True)
     customer_user_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
     origin_location_code: Mapped[str] = mapped_column(
@@ -129,6 +136,127 @@ class Shipment(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class ShipmentClaim(Base):
+    __tablename__ = "shipment_claims"
+    __table_args__ = (
+        CheckConstraint(
+            "claim_type IN ('DAMAGE', 'DELAY', 'MISSING', 'DOCUMENT', 'OTHER')",
+            name="ck_shipment_claims_type",
+        ),
+        CheckConstraint(
+            "status IN ('OPEN', 'UNDER_REVIEW', 'NEED_INFORMATION', 'RESOLVED', 'REJECTED')",
+            name="ck_shipment_claims_status",
+        ),
+        Index("ix_shipment_claims_shipment_created", "shipment_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    shipment_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("shipments.id", ondelete="CASCADE"), nullable=False
+    )
+    claim_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="OPEN")
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    resolution_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    submitted_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class QuoteRequest(Base):
+    __tablename__ = "quote_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "transport_mode IN ('ROAD', 'RAIL', 'SEA', 'AIR', 'MULTIMODAL')",
+            name="ck_quote_requests_transport_mode",
+        ),
+        CheckConstraint(
+            "status IN ('NEW', 'UNDER_REVIEW', 'RESPONDED', 'CLOSED')",
+            name="ck_quote_requests_status",
+        ),
+        CheckConstraint(
+            "origin_location_code <> destination_location_code",
+            name="ck_quote_requests_route",
+        ),
+        CheckConstraint(
+            "package_count IS NULL OR package_count BETWEEN 1 AND 100000",
+            name="ck_quote_requests_package_count",
+        ),
+        CheckConstraint(
+            "gross_weight_kg IS NULL OR gross_weight_kg > 0",
+            name="ck_quote_requests_gross_weight",
+        ),
+        CheckConstraint(
+            "volume_cbm IS NULL OR volume_cbm > 0",
+            name="ck_quote_requests_volume",
+        ),
+        CheckConstraint(
+            "dangerous_goods_status IN ('YES', 'NO', 'UNKNOWN')",
+            name="ck_quote_requests_dangerous_goods",
+        ),
+        Index("ix_quote_requests_requester_created", "requester_user_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    requester_user_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    # Cross-service identity; intentionally stored as an opaque UUID without a cross-DB FK.
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    company_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    origin_location_code: Mapped[str] = mapped_column(
+        String(5), ForeignKey("logistics_locations.code"), nullable=False
+    )
+    destination_location_code: Mapped[str] = mapped_column(
+        String(5), ForeignKey("logistics_locations.code"), nullable=False
+    )
+    transport_mode: Mapped[str] = mapped_column(String(20), nullable=False)
+    ready_date: Mapped[date] = mapped_column(Date, nullable=False)
+    cargo_description: Mapped[str] = mapped_column(Text, nullable=False)
+    package_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    gross_weight_kg: Mapped[float | None] = mapped_column(Numeric(10, 3), nullable=True)
+    volume_cbm: Mapped[float | None] = mapped_column(Numeric(10, 3), nullable=True)
+    dangerous_goods_status: Mapped[str] = mapped_column(
+        String(8), nullable=False, default="UNKNOWN", server_default="UNKNOWN"
+    )
+    special_handling_instructions: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="NEW")
+    response_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ShipmentDocument(Base):
+    __tablename__ = "shipment_documents"
+    __table_args__ = (
+        CheckConstraint(
+            "document_type IN ('COMMERCIAL_INVOICE', 'PACKING_LIST', "
+            "'BILL_OF_LADING', 'PROOF_OF_DELIVERY', 'OTHER')",
+            name="ck_shipment_documents_type",
+        ),
+        CheckConstraint("content_type = 'application/pdf'", name="ck_shipment_documents_pdf"),
+        CheckConstraint(
+            "size_bytes BETWEEN 1 AND 10485760",
+            name="ck_shipment_documents_size",
+        ),
+        Index("ix_shipment_documents_shipment_created", "shipment_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    shipment_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("shipments.id", ondelete="CASCADE"), nullable=False
+    )
+    document_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    file_name: Mapped[str] = mapped_column(String(140), nullable=False)
+    object_key: Mapped[str] = mapped_column(String(512), nullable=False, unique=True)
+    content_type: Mapped[str] = mapped_column(String(64), nullable=False, default="application/pdf")
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    uploaded_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class ShipmentEvent(Base):

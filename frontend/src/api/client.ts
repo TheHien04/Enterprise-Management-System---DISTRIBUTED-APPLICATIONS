@@ -49,7 +49,8 @@ export async function apiRequest<T>(
 ): Promise<T> {
   const token = getAccessToken()
   const headers = new Headers(options.headers)
-  if (!headers.has('Content-Type') && options.body != null) {
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData
+  if (!headers.has('Content-Type') && options.body != null && !isFormData) {
     headers.set('Content-Type', 'application/json')
   }
   if (token) headers.set('Authorization', `Bearer ${token}`)
@@ -88,4 +89,35 @@ export async function apiRequest<T>(
 
   if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
+}
+
+export async function apiBlobRequest(path: string): Promise<Blob> {
+  const headers = new Headers()
+  const token = getAccessToken()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, { headers })
+  } catch {
+    throw new ApiError(
+      `Cannot reach API at ${API_BASE_URL || 'the current origin'}. Is the gateway running?`,
+      0,
+      'NETWORK_ERROR',
+    )
+  }
+  if (!response.ok) {
+    if (response.status === 401) {
+      clearAccessToken()
+      window.dispatchEvent(new Event('udpt:auth-expired'))
+    }
+    let message = `Request failed (${response.status})`
+    try {
+      const body = await response.json()
+      message = extractErrorMessage(body, message).message
+    } catch {
+      // Keep the status-based error if the response is not JSON.
+    }
+    throw new ApiError(message, response.status)
+  }
+  return response.blob()
 }

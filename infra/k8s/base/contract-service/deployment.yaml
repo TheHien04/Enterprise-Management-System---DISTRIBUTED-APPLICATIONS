@@ -63,6 +63,11 @@ spec:
                 secretKeyRef:
                   name: udpt-auth-secret
                   key: INTERNAL_AUTH_KEY_BILLING_SERVICE
+            - name: INTERNAL_AUTH_KEY_OPERATION_SERVICE
+              valueFrom:
+                secretKeyRef:
+                  name: udpt-auth-secret
+                  key: INTERNAL_AUTH_KEY_OPERATION_SERVICE
             - name: INTERNAL_AUTH_KEY_WORKFLOW_SERVICE
               valueFrom:
                 secretKeyRef:

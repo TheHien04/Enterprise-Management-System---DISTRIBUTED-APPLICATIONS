@@ -56,6 +56,13 @@ const mocks = vi.hoisted(() => ({
     created_by: 'ops01',
     created_at: '2026-12-01T09:10:00Z',
   }],
+  customerShipmentsRequest: vi.fn(async (offset: number = 0) => ({ data: {
+    items: mocks.shipments,
+    limit: 50,
+    offset,
+    has_more: false as boolean,
+    next_offset: null as number | null,
+  } })),
 }))
 
 vi.mock('@/context/AuthContext', () => ({
@@ -71,7 +78,7 @@ vi.mock('@/context/ToastContext', () => ({ useToast: () => ({ showToast: mocks.s
 vi.mock('@/api/modules', () => ({
   operationsApi: {
     listShipments: vi.fn(async () => ({ data: mocks.shipments })),
-    listCustomerShipments: vi.fn(async () => ({ data: mocks.shipments })),
+    listCustomerShipments: (filters?: { offset?: number }) => mocks.customerShipmentsRequest(filters?.offset ?? 0),
     listLocations: vi.fn(async () => ({ data: [
       { code: 'SGSIN', name: 'Singapore', country_name: 'Singapore' },
       { code: 'VNSGN', name: 'Ho Chi Minh City', country_name: 'Viet Nam' },
@@ -121,6 +128,14 @@ describe('Shipment visibility page', () => {
   beforeEach(() => {
     mocks.roles = ['OPERATIONS']
     mocks.showToast.mockReset()
+    mocks.customerShipmentsRequest.mockReset()
+    mocks.customerShipmentsRequest.mockImplementation(async (offset: number = 0) => ({ data: {
+      items: mocks.shipments,
+      limit: 50,
+      offset,
+      has_more: false,
+      next_offset: null as number | null,
+    } }))
     mocks.weatherRiskRequest.mockClear()
     mocks.weatherRiskRequest.mockImplementation(async () => ({ data: {
       provider: 'OPEN_METEO',
@@ -163,6 +178,14 @@ describe('Shipment visibility page', () => {
     expect(screen.queryByRole('button', { name: 'shipments.addEvent' })).not.toBeInTheDocument()
   })
 
+  it('opens with the risk filter and shipment search requested by the dashboard', async () => {
+    render(<MemoryRouter initialEntries={['/shipments?filter=AT_RISK&q=SHP-DEMO-100']}><ShipmentsPage /></MemoryRouter>)
+
+    expect(await screen.findByText('SHP-DEMO-100')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /shipments.atRisk/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('textbox', { name: 'common.search' })).toHaveValue('SHP-DEMO-100')
+  })
+
   it('shows the source attribution and renders the requested weather context', async () => {
     render(<MemoryRouter><ShipmentsPage /></MemoryRouter>)
 
@@ -199,5 +222,20 @@ describe('Shipment visibility page', () => {
     expect(screen.getByText('shipments.customerSourceNotice')).toBeInTheDocument()
     expect(await screen.findByText('Singapore (SGSIN) → Ho Chi Minh City (VNSGN)')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'shipments.add' })).not.toBeInTheDocument()
+  })
+
+  it('loads the next customer shipment page on demand', async () => {
+    mocks.roles = ['CUSTOMER']
+    const nextShipment = { ...mocks.shipments[0], id: 'shipment-2', shipment_reference: 'SHP-DEMO-101' }
+    mocks.customerShipmentsRequest.mockImplementation(async (offset: number = 0) => ({ data: offset === 0
+      ? { items: mocks.shipments, limit: 1, offset, has_more: true, next_offset: 1 }
+      : { items: [nextShipment], limit: 1, offset, has_more: false, next_offset: null },
+    }))
+    render(<MemoryRouter><ShipmentsPage /></MemoryRouter>)
+
+    expect(await screen.findByText('SHP-DEMO-100')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'shipments.loadMore' }))
+    expect(await screen.findByText('SHP-DEMO-101')).toBeInTheDocument()
+    expect(mocks.customerShipmentsRequest).toHaveBeenLastCalledWith(1)
   })
 })

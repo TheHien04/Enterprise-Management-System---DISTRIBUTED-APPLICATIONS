@@ -25,6 +25,12 @@ async def handle_domain_event(event_type: str | None, payload: dict) -> None:
     async with SessionLocal() as session:
         service = NotificationService(NotificationRepository(session))
         for notification_payload in notification_payloads:
+            if notification_payload[
+                "event_type"
+            ] == "SHIPMENT_UPDATE" and not await service.shipment_updates_enabled(
+                notification_payload["user_id"]
+            ):
+                continue
             await service.create(NotificationCreate(**notification_payload))
         await session.commit()
 

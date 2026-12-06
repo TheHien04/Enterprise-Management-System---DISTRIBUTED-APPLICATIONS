@@ -48,6 +48,7 @@ const FLOW_BY_ROLE: Record<UserRole, FlowStepKeys[]> = {
   CUSTOMER: [
     ['dash.customerStep1Title', 'dash.customerStep1Desc'],
     ['dash.customerStep2Title', 'dash.customerStep2Desc'],
+    ['dash.customerStep3Title', 'dash.customerStep3Desc'],
   ],
 }
 
@@ -60,7 +61,7 @@ export function useDashboardData() {
   const { user, hasRole } = useAuth()
   const { t } = useLocale()
   const role = user?.roles[0] ?? 'SALES_STAFF'
-  const userId = user?.username ?? ''
+  const userId = user?.subject ?? ''
   const canAccess = (path: string) => canAccessPath(path, hasRole)
 
   const canViewApprovals = canAccess('/approvals')
@@ -92,6 +93,10 @@ export function useDashboardData() {
   )
   const periods = useAsync(
     async () => (canViewOperations ? (await operationsApi.listPeriods()).data : []),
+    [canViewOperations],
+  )
+  const shipmentSnapshot = useAsync(
+    async () => (canViewOperations ? (await operationsApi.listShipments({ limit: 200 })).data : []),
     [canViewOperations],
   )
   const notifications = useAsync(
@@ -152,8 +157,9 @@ export function useDashboardData() {
     await Promise.allSettled([
       inbox.reload(), contracts.reload(), priceLists.reload(), billing.reload(),
       volumes.reload(), periods.reload(), notifications.reload(),
+      shipmentSnapshot.reload(),
     ])
-  }, [inbox.reload, contracts.reload, priceLists.reload, billing.reload, volumes.reload, periods.reload, notifications.reload])
+  }, [inbox.reload, contracts.reload, priceLists.reload, billing.reload, volumes.reload, periods.reload, notifications.reload, shipmentSnapshot.reload])
 
   return {
     user,
@@ -175,6 +181,12 @@ export function useDashboardData() {
     priceListCount: priceLists.data?.length ?? 0,
     volumeCount: volumes.data?.length ?? 0,
     openPeriods,
+    shipmentSnapshot: {
+      records: shipmentSnapshot.data ?? [],
+      loading: shipmentSnapshot.loading,
+      error: shipmentSnapshot.error,
+      reload: shipmentSnapshot.reload,
+    },
     billingCount: billing.data?.length ?? 0,
     unreadCount,
     exceptions,

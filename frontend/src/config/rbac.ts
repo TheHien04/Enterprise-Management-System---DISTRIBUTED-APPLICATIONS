@@ -12,6 +12,7 @@ export const ROUTE_ROLES: Record<string, UserRole[] | null> = {
   '/contracts': ['SALES_STAFF', 'SALES_MANAGER', 'LEGAL', 'DIRECTOR', 'ADMIN'],
   '/appendices': ['SALES_STAFF', 'SALES_MANAGER', 'LEGAL', 'DIRECTOR', 'ADMIN'],
   '/pricing': ['SALES_STAFF', 'SALES_MANAGER', 'DIRECTOR', 'ADMIN'],
+  '/quotes': ['CUSTOMER', 'SALES_STAFF', 'SALES_MANAGER', 'DIRECTOR', 'ADMIN'],
   '/operations': ['OPERATIONS', 'DIRECTOR', 'ADMIN'],
   '/shipments': ['OPERATIONS', 'DIRECTOR', 'ADMIN', 'CUSTOMER'],
   '/billing': ['ACCOUNTING', 'DIRECTOR', 'ADMIN'],
@@ -47,6 +48,7 @@ export const NAV_SECTIONS: { labelKey: MessageKey; items: NavItem[] }[] = [
       { to: '/contracts', labelKey: 'nav.contracts', icon: 'contracts', roles: ['SALES_STAFF', 'SALES_MANAGER', 'LEGAL', 'DIRECTOR', 'ADMIN'] },
       { to: '/appendices', labelKey: 'nav.appendices', icon: 'appendices', roles: ['SALES_STAFF', 'SALES_MANAGER', 'LEGAL', 'DIRECTOR', 'ADMIN'] },
       { to: '/pricing', labelKey: 'nav.pricing', icon: 'pricing', roles: ['SALES_STAFF', 'SALES_MANAGER', 'DIRECTOR', 'ADMIN'] },
+      { to: '/quotes', labelKey: 'nav.quotes', icon: 'contracts', roles: ['CUSTOMER', 'SALES_STAFF', 'SALES_MANAGER', 'DIRECTOR', 'ADMIN'] },
     ],
   },
   {

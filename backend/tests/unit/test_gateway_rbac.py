@@ -27,6 +27,17 @@ def test_customer_reference_read_is_broader_than_customer_write():
     assert allowed("customers", method="POST", roles=("SALES_MANAGER",))
 
 
+def test_customer_portal_identity_mapping_is_admin_only():
+    path = "customer-id/portal-accounts"
+    assert allowed("customers", path=path, method="GET", roles=("ADMIN",))
+    assert allowed("customers", path=path, method="POST", roles=("ADMIN",))
+    assert allowed("customers", path=f"{path}/account-id", method="DELETE", roles=("ADMIN",))
+    for role in ("SALES_STAFF", "SALES_MANAGER", "CUSTOMER", "DIRECTOR"):
+        assert not allowed("customers", path=path, method="GET", roles=(role,))
+        assert not allowed("customers", path=path, method="POST", roles=(role,))
+    assert not allowed("customers", path=path, method="PUT", roles=("ADMIN",))
+
+
 def test_only_sales_staff_or_admin_can_create_and_submit_contracts():
     assert not allowed("contracts", method="POST", roles=("SALES_MANAGER",))
     assert not allowed("contracts", method="POST", roles=("LEGAL",))
@@ -85,7 +96,7 @@ def test_internal_teams_can_read_service_names_without_pricing_write_access():
 
 def test_customer_role_is_restricted_to_assigned_shipment_routes():
     assert allowed("operations", path="locations/lookup", roles=("CUSTOMER",))
-    assert not allowed("operations", path="locations", roles=("CUSTOMER",))
+    assert allowed("operations", path="locations", roles=("CUSTOMER",))
     assert not allowed("operations", path="locations/lookup", method="POST", roles=("CUSTOMER",))
     assert allowed("operations", path="shipments/customer", roles=("CUSTOMER",))
     assert allowed("operations", path="shipments/customer/ship-1", roles=("CUSTOMER",))
@@ -103,6 +114,19 @@ def test_customer_role_is_restricted_to_assigned_shipment_routes():
     assert not allowed(
         "operations", path="shipments/ship-1/customer-access", method="GET", roles=("OPERATIONS",)
     )
+
+
+def test_quote_request_permissions_are_scoped_by_customer_and_sales_role():
+    assert allowed("operations", path="locations", roles=("CUSTOMER",))
+    assert allowed("operations", path="quote-requests", roles=("CUSTOMER",))
+    assert allowed("operations", path="quote-requests", method="POST", roles=("CUSTOMER",))
+    assert not allowed("operations", path="quote-requests", method="PATCH", roles=("CUSTOMER",))
+    assert not allowed("operations", path="quote-requests", method="POST", roles=("SALES_STAFF",))
+    assert allowed("operations", path="quote-requests", method="GET", roles=("SALES_STAFF",))
+    assert allowed(
+        "operations", path="quote-requests/abc", method="PATCH", roles=("SALES_MANAGER",)
+    )
+    assert not allowed("operations", path="quote-requests/abc", method="PATCH", roles=("DIRECTOR",))
 
 
 def test_reefer_device_provisioning_is_admin_only_and_readings_are_operations_scoped():

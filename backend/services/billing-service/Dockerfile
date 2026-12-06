@@ -3,11 +3,12 @@ FROM python:3.11-slim
 WORKDIR /app
 RUN python -m pip install --no-cache-dir --upgrade 'pip>=26.2'
 
-COPY backend/libs/udpt_common /libs/udpt_common
-RUN pip install --no-cache-dir /libs/udpt_common
-
+COPY backend/constraints-py311.txt /tmp/constraints-py311.txt
 COPY backend/services/billing-service/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY backend/libs/udpt_common/requirements.txt /tmp/udpt-common-requirements.txt
+RUN pip install --no-cache-dir -c /tmp/constraints-py311.txt -r requirements.txt -r /tmp/udpt-common-requirements.txt
+COPY backend/libs/udpt_common /libs/udpt_common
+RUN pip install --no-cache-dir --no-deps /libs/udpt_common
 
 COPY backend/services/billing-service/app ./app
 COPY backend/services/billing-service/migrations ./migrations

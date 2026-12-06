@@ -26,8 +26,10 @@ async def test_location_lookup_resolves_human_names_for_known_codes_and_customer
         locations = {row["code"]: row["name"] for row in response.json()["data"]}
         assert locations == expected
 
-    forbidden = await http_client.get(path, headers=sale01_headers)
-    assert forbidden.status_code == 403
+    sales_locations = await http_client.get(path, headers=sale01_headers)
+    assert sales_locations.status_code == 200, sales_locations.text
+    locations = {row["code"]: row["name"] for row in sales_locations.json()["data"]}
+    assert locations == expected
 
 
 @pytest.mark.integration

@@ -3,12 +3,21 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from udpt_common.deps import RequestUser, get_request_user
+from udpt_common.exceptions import ForbiddenError
 from udpt_common.responses import SuccessResponse
 
 from app.core.config import settings
 from app.core.deps import get_db
 from app.repositories.customer_repo import CustomerRepository
-from app.schemas.customer import CustomerCreate, CustomerOut, CustomerOverview, CustomerUpdate
+from app.schemas.customer import (
+    CustomerCreate,
+    CustomerOut,
+    CustomerOverview,
+    CustomerPortalAccountCreate,
+    CustomerPortalAccountOut,
+    CustomerUpdate,
+)
+from app.services.customer_portal_service import CustomerPortalAccountService
 from app.services.customer_service import CustomerService
 
 router = APIRouter(prefix="/customers", tags=["Customers"])
@@ -63,3 +72,58 @@ async def customer_overview(customer_id: UUID, session: AsyncSession = Depends(g
         pricing_url=settings.pricing_service_url,
     )
     return SuccessResponse(data=CustomerOverview.model_validate(raw))
+
+
+def _require_admin(user: RequestUser) -> None:
+    if not user.has_role("ADMIN"):
+        raise ForbiddenError("Only an administrator can manage verified portal identities")
+
+
+@router.get(
+    "/{customer_id}/portal-accounts",
+    response_model=SuccessResponse[list[CustomerPortalAccountOut]],
+)
+async def list_customer_portal_accounts(
+    customer_id: UUID,
+    session: AsyncSession = Depends(get_db),
+    user: RequestUser = Depends(get_request_user),
+):
+    _require_admin(user)
+    data = await CustomerPortalAccountService(CustomerRepository(session)).list_for_customer(
+        customer_id
+    )
+    return SuccessResponse(data=data)
+
+
+@router.post(
+    "/{customer_id}/portal-accounts",
+    response_model=SuccessResponse[CustomerPortalAccountOut],
+)
+async def create_customer_portal_account(
+    customer_id: UUID,
+    payload: CustomerPortalAccountCreate,
+    session: AsyncSession = Depends(get_db),
+    user: RequestUser = Depends(get_request_user),
+):
+    _require_admin(user)
+    data = await CustomerPortalAccountService(CustomerRepository(session)).create(
+        customer_id, payload, actor_id=user.user_id
+    )
+    return SuccessResponse(data=data, message="Verified portal identity linked")
+
+
+@router.delete(
+    "/{customer_id}/portal-accounts/{account_id}",
+    response_model=SuccessResponse[CustomerPortalAccountOut],
+)
+async def revoke_customer_portal_account(
+    customer_id: UUID,
+    account_id: UUID,
+    session: AsyncSession = Depends(get_db),
+    user: RequestUser = Depends(get_request_user),
+):
+    _require_admin(user)
+    data = await CustomerPortalAccountService(CustomerRepository(session)).revoke(
+        customer_id, account_id, actor_id=user.user_id
+    )
+    return SuccessResponse(data=data, message="Portal identity access revoked")

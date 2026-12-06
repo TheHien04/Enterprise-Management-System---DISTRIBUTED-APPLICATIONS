@@ -135,6 +135,46 @@
 
 /* ── Notification list ── */
 
+.notification-preferences-card {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  margin-bottom: 16px;
+}
+
+.notification-preferences-card h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: .95rem;
+}
+
+.notification-preferences-card > div > p {
+  margin: 5px 0 0;
+  color: var(--text-secondary);
+  font-size: .76rem;
+  line-height: 1.55;
+}
+
+.notification-preference-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 13px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.notification-preference-toggle > span {
+  display: grid;
+  gap: 4px;
+}
+
+.notification-preference-toggle strong { color: var(--text); font-size: .76rem; }
+.notification-preference-toggle small { color: var(--text-muted); font-size: .67rem; line-height: 1.45; }
+.notification-preference-toggle input { width: 18px; height: 18px; accent-color: var(--teal-600); }
+
 .notification-item {
   display: grid;
   grid-template-columns: 40px 1fr auto;

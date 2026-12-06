@@ -6,11 +6,17 @@
     var(--surface);
   border-radius: 14px;
   box-shadow: var(--shadow-sm);
+  transition: transform 220ms cubic-bezier(0.2, 0.75, 0.25, 1), border-color 220ms ease, box-shadow 220ms ease;
 }
 
 .card:hover {
   border-color: color-mix(in srgb, var(--primary) 22%, var(--border));
-  box-shadow: var(--shadow-md);
+  box-shadow: 0 16px 38px rgba(7, 27, 44, 0.09), var(--shadow-sm);
+}
+
+.card:focus-within {
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 12%, transparent), var(--shadow-sm);
 }
 
 .card-header {
@@ -60,11 +66,17 @@
 }
 
 .data-table tbody tr {
-  transition: background-color 140ms ease;
+  transition: background-color 180ms ease;
 }
 
 .data-table tbody tr:hover {
-  background: linear-gradient(90deg, rgba(8, 124, 135, 0.09), rgba(8, 124, 135, 0.025));
+  background: linear-gradient(90deg, rgba(8, 124, 135, 0.11), rgba(8, 124, 135, 0.025) 68%, transparent);
+  box-shadow: inset 3px 0 0 var(--teal-500);
+}
+
+.data-table tbody tr:focus-within {
+  background: linear-gradient(90deg, rgba(8, 124, 135, 0.12), rgba(8, 124, 135, 0.035));
+  box-shadow: inset 3px 0 0 var(--teal-500);
 }
 
 .stat-card {
@@ -91,6 +103,15 @@
 
 .stat-card:hover {
   transform: translateY(-2px);
+  box-shadow: 0 15px 32px rgba(7, 27, 44, 0.11), var(--shadow-sm);
+}
+
+.stat-card-icon {
+  transition: transform 220ms cubic-bezier(0.2, 0.75, 0.25, 1), background-color 220ms ease;
+}
+
+.stat-card:hover .stat-card-icon {
+  transform: translateY(-2px) rotate(-4deg);
 }
 
 .datatable-count {
@@ -138,11 +159,32 @@ textarea.input {
 }
 
 [data-theme='dark'] .data-table tbody tr:hover {
-  background: linear-gradient(90deg, rgba(66, 182, 184, 0.14), rgba(66, 182, 184, 0.035));
+  background: linear-gradient(90deg, rgba(66, 182, 184, 0.16), rgba(66, 182, 184, 0.04) 68%, transparent);
+  box-shadow: inset 3px 0 0 #66c4c4;
+}
+
+[data-theme='dark'] .data-table tbody tr:focus-within {
+  background: linear-gradient(90deg, rgba(66, 182, 184, 0.18), rgba(66, 182, 184, 0.05));
+  box-shadow: inset 3px 0 0 #66c4c4;
 }
 
 @keyframes page-route-flow {
   to { stroke-dashoffset: -160; }
+}
+
+@keyframes page-water-drift {
+  to { stroke-dashoffset: -52; }
+}
+
+@keyframes page-header-beacon-pulse {
+  0% { opacity: 0.72; transform: scale(0.45); }
+  75%, 100% { opacity: 0; transform: scale(1.55); }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .card:hover {
+    transform: translateY(-2px);
+  }
 }
 
 @media (max-width: 760px) {
@@ -228,6 +270,14 @@ textarea.input {
 @media (prefers-reduced-motion: reduce) {
   .page-header-route {
     animation: none;
+  }
+
+  .page-header-waterline,
+  .page-header-beacon-ring,
+  .card,
+  .stat-card-icon {
+    animation: none;
+    transition: none;
   }
 
   .create-record-panel {

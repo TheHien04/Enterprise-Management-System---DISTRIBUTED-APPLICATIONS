@@ -124,6 +124,13 @@ services:
       retries: 12
       start_period: 30s
 
+  clamav:
+    image: clamav/clamav:1.4.3
+    container_name: udpt-clamav
+    profiles: ["antivirus"]
+    volumes:
+      - clamav_data:/var/lib/clamav
+
   api-gateway:
     image: udpt-gateway:latest
     build:
@@ -214,9 +221,17 @@ services:
       CONFIG_DIR: /config
       DATABASE_URL: postgresql+psycopg://${OPERATION_DB_USER:-operation_app}:${OPERATION_DB_PASSWORD:-udpt_operation_demo}@postgres:5432/operation_db
       REDIS_URL: redis://:${REDIS_PASSWORD:-udpt_redis_demo}@redis:6379/0
+      CONTRACT_SERVICE_URL: http://contract-service:8001
       FEDEX_API_KEY: ${FEDEX_API_KEY:-}
       FEDEX_SECRET_KEY: ${FEDEX_SECRET_KEY:-}
       FEDEX_ENVIRONMENT: ${FEDEX_ENVIRONMENT:-sandbox}
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-udpt_minio}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-udpt_minio_secret}
+      SHIPMENT_DOCUMENTS_BUCKET: shipment-documents
+      CLAMAV_HOST: ${CLAMAV_HOST:-}
+      CLAMAV_PORT: ${CLAMAV_PORT:-3310}
+      CLAMAV_TIMEOUT_SECONDS: ${CLAMAV_TIMEOUT_SECONDS:-15}
     volumes:
       - ./config:/config:ro
     depends_on:
@@ -224,6 +239,8 @@ services:
         condition: service_healthy
       database-bootstrap:
         condition: service_completed_successfully
+      contract-service:
+        condition: service_started
       kafka-topic-init:
         condition: service_completed_successfully
 
@@ -363,3 +380,4 @@ services:
 volumes:
   postgres_data:
   minio_data:
+  clamav_data:

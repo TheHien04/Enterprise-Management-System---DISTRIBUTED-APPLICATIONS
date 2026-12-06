@@ -9,7 +9,12 @@ from udpt_common.responses import SuccessResponse
 
 from app.core.deps import get_db
 from app.repositories.notification_repo import NotificationRepository
-from app.schemas.notification import NotificationCreate, NotificationOut
+from app.schemas.notification import (
+    NotificationCreate,
+    NotificationOut,
+    NotificationPreferences,
+    NotificationPreferencesUpdate,
+)
 from app.services.notification_service import NotificationService
 
 router = APIRouter(prefix="/notifications", tags=["Notifications"])
@@ -29,6 +34,31 @@ async def list_notifications(
         raise ForbiddenError("Notifications can only be read by their owner")
     data = await _service(session).list_by_user(user.user_id)
     return SuccessResponse(data=data)
+
+
+@router.get("/preferences", response_model=SuccessResponse[NotificationPreferences])
+async def get_notification_preferences(
+    session: AsyncSession = Depends(get_db),
+    user: RequestUser = Depends(get_request_user),
+):
+    if not user.has_role("CUSTOMER"):
+        raise ForbiddenError("Customer notification preferences are not available to this role")
+    data = await _service(session).get_preferences(user.user_id)
+    return SuccessResponse(data=data)
+
+
+@router.patch("/preferences", response_model=SuccessResponse[NotificationPreferences])
+async def update_notification_preferences(
+    payload: NotificationPreferencesUpdate,
+    session: AsyncSession = Depends(get_db),
+    user: RequestUser = Depends(get_request_user),
+):
+    if not user.has_role("CUSTOMER"):
+        raise ForbiddenError("Customer notification preferences are not available to this role")
+    data = await _service(session).set_shipment_updates_preference(
+        user.user_id, payload.customer_shipment_updates_enabled
+    )
+    return SuccessResponse(data=data, message="Notification preferences updated")
 
 
 @router.post("", response_model=SuccessResponse[NotificationOut])

@@ -1,0 +1,68 @@
+.shipment-pulse {
+  padding: clamp(20px, 2.8vw, 30px);
+  margin: 0 0 30px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--teal-600) 9%, transparent), transparent 34%),
+    var(--surface-elev);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--shadow-sm);
+}
+.shipment-pulse-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 21px; }
+.shipment-pulse-eyebrow { color: var(--teal-700); font-family: var(--font-mono); font-size: .62rem; font-weight: 800; letter-spacing: .14em; }
+.shipment-pulse-heading h2 { margin: 7px 0 5px; color: var(--text); font-size: clamp(1.25rem, 1.9vw, 1.65rem); letter-spacing: -.045em; }
+.shipment-pulse-heading p { max-width: 660px; margin: 0; color: var(--text-secondary); font-size: .78rem; line-height: 1.55; }
+.shipment-pulse-open, .shipment-pulse-subheading a { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 8px; color: var(--teal-700); font-size: .74rem; font-weight: 800; text-decoration: none; }
+.shipment-pulse-open:hover, .shipment-pulse-subheading a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.shipment-pulse-open:focus-visible, .shipment-pulse-subheading a:focus-visible, .shipment-pulse-metric:focus-visible, .shipment-pulse-exceptions a:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+.shipment-pulse-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; }
+.shipment-pulse-metric { display: flex; min-height: 98px; flex-direction: column; justify-content: space-between; padding: 15px 16px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--teal-600); border-radius: 11px; text-decoration: none; transition: transform var(--transition), box-shadow var(--transition); }
+.shipment-pulse-metric:hover { box-shadow: var(--shadow-md); transform: translateY(-2px); }
+.shipment-pulse-metric > span { color: var(--text-secondary); font-size: .72rem; font-weight: 700; }
+.shipment-pulse-metric strong { color: var(--text); font-size: 1.65rem; font-variant-numeric: tabular-nums; letter-spacing: -.055em; line-height: 1; }
+.shipment-pulse-navy { border-top-color: var(--navy-700); }
+.shipment-pulse-teal { border-top-color: var(--teal-600); }
+.shipment-pulse-gold { border-top-color: var(--gold-500); }
+.shipment-pulse-blue { border-top-color: #5388b3; }
+.shipment-pulse-detail { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(260px, .75fr); gap: 15px; margin-top: 15px; }
+.shipment-pulse-exceptions { min-width: 0; padding: 17px 18px; background: var(--surface); border: 1px solid var(--border); border-radius: 11px; }
+.shipment-pulse-subheading { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 10px; }
+.shipment-pulse-subheading h3 { margin: 0; color: var(--text); font-size: .84rem; letter-spacing: -.02em; }
+.shipment-pulse-subheading a { font-size: .68rem; }
+.shipment-pulse-exceptions ol { display: grid; gap: 6px; padding: 0; margin: 0; list-style: none; }
+.shipment-pulse-exceptions li { min-width: 0; }
+.shipment-pulse-exceptions li > a { display: grid; min-height: 43px; grid-template-columns: minmax(105px, .7fr) minmax(110px, 1fr) auto; align-items: center; gap: 12px; padding: 7px 9px; color: var(--text); border-radius: 7px; text-decoration: none; }
+.shipment-pulse-exceptions li > a:hover { background: var(--bg-subtle); }
+.shipment-pulse-reference { overflow: hidden; font-family: var(--font-mono); font-size: .68rem; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+.shipment-pulse-route { overflow: hidden; color: var(--text-muted); font-size: .68rem; text-overflow: ellipsis; white-space: nowrap; }
+.shipment-pulse-route i { padding: 0 3px; color: var(--teal-600); font-style: normal; }
+.shipment-pulse-exceptions .badge { justify-self: end; font-size: .61rem; }
+.shipment-pulse-empty { margin: 0; padding: 8px 0; color: var(--text-secondary); font-size: .75rem; line-height: 1.5; }
+.shipment-pulse-provenance { display: flex; align-items: flex-start; gap: 12px; padding: 18px; background: color-mix(in srgb, var(--primary-soft) 65%, var(--surface)); border: 1px solid color-mix(in srgb, var(--teal-600) 18%, var(--border)); border-radius: 11px; }
+.shipment-pulse-signal { width: 9px; height: 9px; flex: 0 0 auto; margin-top: 4px; background: var(--teal-500); border: 3px solid color-mix(in srgb, var(--teal-500) 22%, var(--surface)); border-radius: 50%; box-shadow: 0 0 0 3px color-mix(in srgb, var(--teal-500) 10%, transparent); }
+.shipment-pulse-provenance strong { color: var(--text); font-size: .72rem; }
+.shipment-pulse-provenance p { margin: 5px 0 10px; color: var(--text-secondary); font-size: .68rem; line-height: 1.55; }
+.shipment-pulse-provenance small { color: var(--text-muted); font-size: .64rem; line-height: 1.45; }
+.shipment-pulse-loading, .shipment-pulse-error { display: flex; min-height: 74px; align-items: center; justify-content: space-between; gap: 15px; padding: 16px; color: var(--text-secondary); background: var(--surface); border: 1px dashed var(--border-strong); border-radius: 11px; font-size: .77rem; }
+.shipment-pulse-error button { min-height: 37px; padding: 0 12px; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 7px; cursor: pointer; font: inherit; font-size: .7rem; font-weight: 750; }
+.shipment-pulse-error button:hover { border-color: var(--teal-600); }
+
+@media (max-width: 820px) {
+  .shipment-pulse-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shipment-pulse-detail { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .shipment-pulse { padding: 17px 14px; }
+  .shipment-pulse-heading { align-items: flex-start; flex-direction: column; gap: 13px; }
+  .shipment-pulse-open { min-height: 36px; }
+  .shipment-pulse-metric { min-height: 86px; padding: 12px; }
+  .shipment-pulse-metric > span { font-size: .66rem; }
+  .shipment-pulse-metric strong { font-size: 1.45rem; }
+  .shipment-pulse-exceptions { padding: 14px 11px; }
+  .shipment-pulse-exceptions li > a { grid-template-columns: minmax(90px, .8fr) minmax(80px, 1fr) auto; gap: 6px; padding-inline: 4px; }
+  .shipment-pulse-reference, .shipment-pulse-route { font-size: .6rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shipment-pulse-metric { transition: none; }
+}

@@ -100,30 +100,31 @@ export default function BillingPage() {
 
   function renderActions(sheet: BillingSheet) {
     const busy = (a: string) => actionLoading === `${a}-${sheet.id}`
+    const showReconcile = canManageBilling && ['CALCULATED', 'REVISION_REQUESTED'].includes(sheet.approval_status)
+    const showSubmit = canManageBilling && sheet.approval_status === 'RECONCILED'
+    const showSendEsign = canManageBilling
+      && sheet.approval_status === 'APPROVED'
+      && ['NONE', 'FAILED', 'CANCELLED'].includes(sheet.signing_status)
+    const showCompleteDemoSign = canManageBilling && isDemoMode && sheet.signing_status === 'SIGNING'
+    const showPublish = canManageBilling && sheet.signing_status === 'SIGNED' && sheet.issuance_status !== 'ISSUED'
     return (
       <div className="cell-actions">
-        <Link to={`/billing/${sheet.id}`} className="btn btn-sm">
+        <Link to={`/billing/${sheet.id}`} className="btn btn-secondary btn-sm">
           {t('billing.openWizard')} {Icons.external}
         </Link>
-        <Link to={`/billing/${sheet.id}`} className="btn btn-secondary btn-sm">
-          {t('common.viewDetails')}
-        </Link>
-        <Link to="/esign" className="btn btn-secondary btn-sm">
-          {t('common.esign')}
-        </Link>
-        {canManageBilling && <button className="btn btn-secondary btn-sm" disabled={busy('reconcile')} onClick={() => runAction(sheet.id, 'reconcile')}>
+        {showReconcile && <button className="btn btn-sm" disabled={busy('reconcile')} onClick={() => runAction(sheet.id, 'reconcile')}>
           {busy('reconcile') ? '…' : t('common.reconcile')}
         </button>}
-        {canManageBilling && <button className="btn btn-sm" disabled={busy('submit')} onClick={() => runAction(sheet.id, 'submit')}>
+        {showSubmit && <button className="btn btn-sm" disabled={busy('submit')} onClick={() => runAction(sheet.id, 'submit')}>
           {busy('submit') ? '…' : t('common.submit')}
         </button>}
-        {canManageBilling && isDemoMode && <button className="btn btn-sm" disabled={busy('sendEsign')} onClick={() => runAction(sheet.id, 'sendEsign')}>
+        {showSendEsign && <button className="btn btn-sm" disabled={busy('sendEsign')} onClick={() => runAction(sheet.id, 'sendEsign')}>
           {busy('sendEsign') ? '…' : t('common.esign')}
         </button>}
-        {canManageBilling && isDemoMode && <button className="btn btn-sm" disabled={busy('completeEsign')} onClick={() => runAction(sheet.id, 'completeEsign')}>
+        {showCompleteDemoSign && <button className="btn btn-sm" disabled={busy('completeEsign')} onClick={() => runAction(sheet.id, 'completeEsign')}>
           {busy('completeEsign') ? '…' : t('common.completeSign')}
         </button>}
-        {canManageBilling && <button className="btn btn-sm" disabled={busy('publish')} onClick={() => runAction(sheet.id, 'publish')}>
+        {showPublish && <button className="btn btn-sm" disabled={busy('publish')} onClick={() => runAction(sheet.id, 'publish')}>
           {busy('publish') ? '…' : t('common.publish')}
         </button>}
       </div>

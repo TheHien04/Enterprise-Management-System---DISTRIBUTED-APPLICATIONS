@@ -5,6 +5,17 @@ import type {
   CustomerOverview,
 } from '@/types/domain'
 
+export interface CustomerPortalAccount {
+  id: string
+  customer_id: string
+  oidc_subject: string
+  active: boolean
+  verified_by: string
+  verification_note: string
+  verified_at: string
+  revoked_at: string | null
+}
+
 export const customersApi = {
   list: () => apiRequest<ApiListResponse<Customer[]>>('/api/v1/customers'),
   overview: (id: string) =>
@@ -21,4 +32,16 @@ export const customersApi = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
+  portalAccounts: (id: string) =>
+    apiRequest<ApiListResponse<CustomerPortalAccount[]>>(`/api/v1/customers/${id}/portal-accounts`),
+  linkPortalAccount: (id: string, payload: { oidc_subject: string; verification_note: string }) =>
+    apiRequest<ApiListResponse<CustomerPortalAccount>>(`/api/v1/customers/${id}/portal-accounts`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  revokePortalAccount: (id: string, accountId: string) =>
+    apiRequest<ApiListResponse<CustomerPortalAccount>>(
+      `/api/v1/customers/${id}/portal-accounts/${accountId}`,
+      { method: 'DELETE' },
+    ),
 }

@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, ForeignKey, Numeric, String, Text, func
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Numeric, String, Text, func, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -27,6 +27,37 @@ class Customer(Base):
     )
 
     contracts: Mapped[list["Contract"]] = relationship(back_populates="customer")
+
+
+class CustomerPortalAccount(Base):
+    """Audited link from an externally verified OIDC subject to a customer master."""
+
+    __tablename__ = "customer_portal_accounts"
+    __table_args__ = (
+        Index("ix_customer_portal_accounts_customer", "customer_id"),
+        Index(
+            "uq_customer_portal_accounts_active_subject",
+            "oidc_subject",
+            unique=True,
+            postgresql_where=text("active = true"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("customers.id"), nullable=False
+    )
+    oidc_subject: Mapped[str] = mapped_column(String(128), nullable=False)
+    active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    verified_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    verification_note: Mapped[str] = mapped_column(Text, nullable=False)
+    verified_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class Contract(Base):

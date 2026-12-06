@@ -7,3 +7,8 @@ export interface NotificationItem {
   event_type: string
   reference_id?: string | null
 }
+
+export interface NotificationPreferences {
+  customer_shipment_updates_enabled: boolean
+  updated_at?: string | null
+}

@@ -33,6 +33,8 @@ def is_authorized_proxy_request(
     sales_read = sales | {"LEGAL", "DIRECTOR"}
 
     if service == "customers":
+        if path.endswith("/portal-accounts") or "/portal-accounts/" in path:
+            return "ADMIN" in user_roles and method in {"GET", "POST", "DELETE"}
         return _has_any(user_roles, sales_read if method == "GET" else sales)
 
     if service == "contracts":
@@ -67,15 +69,56 @@ def is_authorized_proxy_request(
 
     if service == "operations":
         parts = path.split("/")
+        if path == "quote-requests":
+            if method == "GET":
+                return _has_any(
+                    user_roles,
+                    {"CUSTOMER", "SALES_STAFF", "SALES_MANAGER", "DIRECTOR", "ADMIN"},
+                )
+            return method == "POST" and "CUSTOMER" in user_roles
+        if len(parts) == 2 and parts[0] == "quote-requests":
+            return method == "PATCH" and _has_any(
+                user_roles, {"SALES_STAFF", "SALES_MANAGER", "ADMIN"}
+            )
         if path == "locations/lookup":
             return method == "GET" and _has_any(
                 user_roles,
-                {"OPERATIONS", "DIRECTOR", "ADMIN", "CUSTOMER"},
+                {
+                    "OPERATIONS",
+                    "DIRECTOR",
+                    "ADMIN",
+                    "CUSTOMER",
+                    "SALES_STAFF",
+                    "SALES_MANAGER",
+                },
+            )
+        if path == "locations":
+            return method == "GET" and _has_any(
+                user_roles,
+                {"OPERATIONS", "DIRECTOR", "ADMIN", "CUSTOMER", "SALES_STAFF", "SALES_MANAGER"},
             )
         if path == "shipments/customer":
             return method == "GET" and "CUSTOMER" in user_roles
         if path.startswith("shipments/customer/"):
             return method == "GET" and "CUSTOMER" in user_roles
+        if path == "shipments/claims":
+            return method == "GET" and _has_any(user_roles, {"CUSTOMER", "OPERATIONS", "ADMIN"})
+        if len(parts) == 3 and parts[0] == "shipments" and parts[2] == "claims":
+            return method == "POST" and "CUSTOMER" in user_roles
+        if len(parts) == 2 and parts == ["shipments", "claims"]:
+            return method == "GET" and _has_any(user_roles, {"CUSTOMER", "OPERATIONS", "ADMIN"})
+        if len(parts) == 3 and parts[:2] == ["shipments", "claims"]:
+            return method == "PATCH" and _has_any(user_roles, {"OPERATIONS", "ADMIN"})
+        if path == "shipments/documents":
+            return method == "GET" and _has_any(user_roles, {"CUSTOMER", "OPERATIONS", "ADMIN"})
+        if len(parts) == 4 and parts[:2] == ["shipments", "documents"]:
+            return (
+                method == "GET"
+                and parts[3] == "download"
+                and _has_any(user_roles, {"CUSTOMER", "OPERATIONS", "ADMIN"})
+            )
+        if len(parts) == 3 and parts[0] == "shipments" and parts[2] == "documents":
+            return method == "POST" and _has_any(user_roles, {"OPERATIONS", "ADMIN"})
         if len(parts) == 3 and parts[0] == "shipments" and parts[2] == "customer-access":
             return method in {"GET", "PATCH"} and "ADMIN" in user_roles
         if len(parts) == 3 and parts[0] == "shipments" and parts[2] == "reefer-devices":

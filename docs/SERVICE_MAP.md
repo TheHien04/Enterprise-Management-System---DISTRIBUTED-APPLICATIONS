@@ -61,9 +61,9 @@ app/
 |--|--|
 | **State machine** | `config/state_machines.json` → `contract`, `appendix` |
 | **Rules** | CTR-01 → CTR-07 |
-| **DB** | `contract_db` — `customers`, `contracts`, `contract_appendices`, `contract_attachments` |
+| **DB** | `contract_db` — `customers`, `customer_portal_accounts`, `contracts`, `contract_appendices`, `contract_attachments` |
 | **Seed** | `app/services/seed.py` |
-| **Internal API** | `app/api/v1/internal.py` (workflow callback, appendices for billing) |
+| **Internal API** | `app/api/v1/internal.py` (workflow callback, appendices for billing, signed quote-request customer lookup) |
 
 ---
 

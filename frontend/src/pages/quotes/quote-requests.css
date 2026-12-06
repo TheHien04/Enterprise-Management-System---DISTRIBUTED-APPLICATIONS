@@ -1,0 +1,301 @@
+.quote-requests-page {
+  display: grid;
+  gap: 24px;
+}
+
+.quote-request-form-card,
+.quote-response-editor {
+  padding: clamp(20px, 3vw, 30px);
+}
+
+.quote-request-notice {
+  margin: 0 0 20px;
+  line-height: 1.55;
+}
+
+.quote-request-form {
+  gap: 18px;
+}
+
+.quote-route-fields {
+  align-items: start;
+}
+
+.quote-location-field {
+  position: relative;
+  min-width: 0;
+}
+
+.quote-location-field > small,
+.quote-request-form .form-field > small,
+.quote-response-editor .form-field > small {
+  display: block;
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: .75rem;
+  line-height: 1.45;
+}
+
+.quote-location-results {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% - 2px);
+  right: 0;
+  left: 0;
+  overflow: hidden;
+  padding: 5px;
+  background: var(--surface-elev);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+}
+
+.quote-location-results button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px;
+  color: var(--text);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+}
+
+.quote-location-results button:hover,
+.quote-location-results button:focus-visible {
+  background: var(--surface-muted);
+  outline: none;
+}
+
+.quote-location-results button > span {
+  display: grid;
+  gap: 3px;
+}
+
+.quote-location-results button strong {
+  font-size: .82rem;
+  font-weight: 650;
+}
+
+.quote-location-results button small {
+  color: var(--text-muted);
+  font-size: .72rem;
+}
+
+.quote-location-results code {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: .75rem;
+}
+
+.quote-field-error {
+  color: var(--danger, #b42318) !important;
+}
+
+.quote-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 4px;
+}
+
+.quote-form-actions > span {
+  color: var(--text-muted);
+  font-size: .78rem;
+  line-height: 1.45;
+}
+
+.quote-requests-section {
+  display: grid;
+  gap: 14px;
+}
+
+.quote-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.quote-section-heading .page-eyebrow {
+  margin: 0 0 6px;
+}
+
+.quote-section-heading h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.25rem;
+  letter-spacing: -.025em;
+}
+
+.quote-request-count {
+  display: grid;
+  min-width: 34px;
+  height: 34px;
+  place-items: center;
+  padding: 0 9px;
+  color: var(--text-secondary);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: .8rem;
+  font-weight: 700;
+}
+
+.quote-request-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 370px), 1fr));
+  align-items: start;
+  gap: 14px;
+}
+
+.quote-request-card {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 19px;
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.quote-request-card.selected {
+  border-color: var(--teal-500);
+  box-shadow: var(--shadow-sm), 0 0 0 2px color-mix(in srgb, var(--teal-500) 18%, transparent);
+}
+
+.quote-request-card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.quote-request-card-heading > div {
+  min-width: 0;
+}
+
+.quote-request-card-heading span,
+.quote-request-meta > div > span,
+.quote-cargo-summary > span,
+.quote-response-note > span {
+  display: block;
+  color: var(--text-muted);
+  font-size: .66rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.quote-request-card-heading h3 {
+  overflow-wrap: anywhere;
+  margin: 5px 0 0;
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.quote-request-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 13px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.quote-request-meta > div {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+.quote-request-meta strong {
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: .8rem;
+  font-weight: 620;
+}
+
+.quote-request-meta strong i {
+  padding-inline: 3px;
+  color: var(--teal-600, #16847b);
+  font-style: normal;
+}
+
+.quote-cargo-summary,
+.quote-cargo-details p,
+.quote-response-note p {
+  overflow-wrap: anywhere;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: .82rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.quote-cargo-details > span {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--text-muted);
+  font-size: .66rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.quote-cargo-details p {
+  margin: 0;
+}
+
+.quote-cargo-summary > span,
+.quote-response-note > span {
+  margin-bottom: 5px;
+}
+
+.quote-response-note {
+  padding: 11px 12px;
+  background: var(--surface-muted);
+  border-left: 3px solid var(--teal-500);
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+}
+
+.quote-card-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.quote-response-editor {
+  display: grid;
+  gap: 16px;
+  scroll-margin-top: 24px;
+}
+
+.quote-request-empty {
+  padding: 20px;
+  color: var(--text-muted);
+}
+
+@media (max-width: 700px) {
+  .quote-route-fields,
+  .quote-request-form .form-grid-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .quote-form-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .quote-form-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quote-request-card { transition: none; }
+}

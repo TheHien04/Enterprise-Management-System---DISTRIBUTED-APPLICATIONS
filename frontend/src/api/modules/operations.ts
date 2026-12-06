@@ -1,10 +1,14 @@
-import { apiRequest } from '../client'
+import { apiBlobRequest, apiRequest } from '../client'
 import type {
   ApiListResponse,
-  CustomerShipment,
   CustomerShipmentDetail,
+  CustomerShipmentPage,
+  PublicShipmentTracking,
+  ShipmentClaim,
+  ShipmentDocument,
   LogisticsLocation,
   Period,
+  QuoteRequest,
   ReeferDevice,
   ReeferDeviceProvisioned,
   ReeferReading,
@@ -18,6 +22,66 @@ import type {
 } from '@/types/domain'
 
 export const operationsApi = {
+  listQuoteRequests: () =>
+    apiRequest<ApiListResponse<QuoteRequest[]>>('/api/v1/operations/quote-requests'),
+  createQuoteRequest: (payload: {
+    origin_location_code: string
+    destination_location_code: string
+    transport_mode: Exclude<QuoteRequest['transport_mode'], 'NOT_SPECIFIED'>
+    ready_date: string
+    cargo_description: string
+    package_count: number | null
+    gross_weight_kg: number | null
+    volume_cbm: number | null
+    dangerous_goods_status: QuoteRequest['dangerous_goods_status']
+    special_handling_instructions: string | null
+  }) => apiRequest<ApiListResponse<QuoteRequest>>('/api/v1/operations/quote-requests', {
+    method: 'POST', body: JSON.stringify(payload),
+  }),
+  updateQuoteRequest: (id: string, payload: {
+    status: QuoteRequest['status']
+    response_note?: string | null
+  }) => apiRequest<ApiListResponse<QuoteRequest>>(
+    `/api/v1/operations/quote-requests/${encodeURIComponent(id)}`,
+    { method: 'PATCH', body: JSON.stringify(payload) },
+  ),
+  publicTrack: (reference: string) =>
+    apiRequest<ApiListResponse<PublicShipmentTracking>>(
+      `/api/v1/public/tracking/${encodeURIComponent(reference)}`,
+    ),
+  listShipmentClaims: () =>
+    apiRequest<ApiListResponse<ShipmentClaim[]>>('/api/v1/operations/shipments/claims'),
+  createShipmentClaim: (shipmentId: string, payload: {
+    claim_type: ShipmentClaim['claim_type']
+    description: string
+  }) => apiRequest<ApiListResponse<ShipmentClaim>>(
+    `/api/v1/operations/shipments/${shipmentId}/claims`,
+    { method: 'POST', body: JSON.stringify(payload) },
+  ),
+  updateShipmentClaim: (claimId: string, payload: {
+    status: ShipmentClaim['status']
+    resolution_note?: string | null
+  }) => apiRequest<ApiListResponse<ShipmentClaim>>(
+    `/api/v1/operations/shipments/claims/${claimId}`,
+    { method: 'PATCH', body: JSON.stringify(payload) },
+  ),
+  listShipmentDocuments: (shipmentId?: string) => {
+    const query = shipmentId ? `?shipment_id=${encodeURIComponent(shipmentId)}` : ''
+    return apiRequest<ApiListResponse<ShipmentDocument[]>>(
+      `/api/v1/operations/shipments/documents${query}`,
+    )
+  },
+  uploadShipmentDocument: (shipmentId: string, documentType: ShipmentDocument['document_type'], file: File) => {
+    const form = new FormData()
+    form.set('document_type', documentType)
+    form.set('file', file)
+    return apiRequest<ApiListResponse<ShipmentDocument>>(
+      `/api/v1/operations/shipments/${shipmentId}/documents`,
+      { method: 'POST', body: form },
+    )
+  },
+  downloadShipmentDocument: (documentId: string) =>
+    apiBlobRequest(`/api/v1/operations/shipments/documents/${documentId}/download`),
   getShipmentIntegrations: () =>
     apiRequest<ApiListResponse<ShipmentIntegrations>>('/api/v1/operations/shipments/integrations'),
   listLocations: (filters: { country_code?: string; q?: string; function?: string; limit?: number; offset?: number } = {}) => {
@@ -87,14 +151,23 @@ export const operationsApi = {
     apiRequest<ApiListResponse<ShipmentDetail>>(`/api/v1/operations/shipments/${id}`),
   getShipmentWeatherRisk: (id: string) =>
     apiRequest<ApiListResponse<ShipmentWeatherRisk>>(`/api/v1/operations/shipments/${id}/weather-risk`),
-  listCustomerShipments: () =>
-    apiRequest<ApiListResponse<CustomerShipment[]>>('/api/v1/operations/shipments/customer'),
+  listCustomerShipments: (filters: { q?: string; limit?: number; offset?: number } = {}) => {
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(filters)) {
+      if (value !== undefined) params.set(key, String(value))
+    }
+    const query = params.toString()
+    return apiRequest<ApiListResponse<CustomerShipmentPage>>(
+      `/api/v1/operations/shipments/customer${query ? `?${query}` : ''}`,
+    )
+  },
   getCustomerShipment: (id: string) =>
     apiRequest<ApiListResponse<CustomerShipmentDetail>>(`/api/v1/operations/shipments/customer/${id}`),
   createShipment: (payload: {
     shipment_reference: string
     carrier_name: string
     tracking_reference: string
+    transport_mode: Shipment['transport_mode']
     customer_reference?: string | null
     origin_location_code: string
     destination_location_code: string

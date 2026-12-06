@@ -25,6 +25,12 @@ function makeDashboardData(overrides: Partial<DashboardData> = {}): DashboardDat
     priceListCount: 0,
     volumeCount: 0,
     openPeriods: 0,
+    shipmentSnapshot: {
+      records: [],
+      loading: false,
+      error: null,
+      reload: vi.fn().mockResolvedValue([]),
+    },
     billingCount: 0,
     unreadCount: 0,
     exceptions: [],

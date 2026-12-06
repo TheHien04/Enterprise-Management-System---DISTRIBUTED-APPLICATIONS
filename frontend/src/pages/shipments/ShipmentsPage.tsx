@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { operationsApi } from '@/api/modules'
 import { PageCreateToggle, PageHeader, StatCard, StatusBadge } from '@/components/ui'
 import { Icons } from '@/components/ui/icons'
@@ -7,15 +8,23 @@ import { useLocale } from '@/context/LocaleContext'
 import { useToast } from '@/context/ToastContext'
 import { useAsync } from '@/hooks/useAsync'
 import { formatDate, formatNumber, tStatus } from '@/i18n/helpers'
-import type { CustomerShipmentEvent, Shipment, ShipmentEvent, ShipmentMilestone, ShipmentWeatherRisk } from '@/types/domain'
+import type { CustomerShipment, CustomerShipmentEvent, CustomerShipmentPage, Shipment, ShipmentClaim, ShipmentDocument, ShipmentEvent, ShipmentMilestone, ShipmentWeatherRisk } from '@/types/domain'
 import { ReeferTelemetryPanel } from './ReeferTelemetryPanel'
 import './styles/shipments-page.css'
 import './styles/shipment-list.css'
 import './styles/shipment-detail.css'
 import './styles/shipment-integrations.css'
+import './styles/shipment-customer-workflows.css'
 import './styles/shipment-responsive.css'
 
 type ShipmentFilter = 'ALL' | 'PLANNED' | 'IN_TRANSIT' | 'AT_RISK' | 'DELIVERED'
+const claimNextStatuses: Record<ShipmentClaim['status'], ShipmentClaim['status'][]> = {
+  OPEN: ['UNDER_REVIEW', 'NEED_INFORMATION', 'RESOLVED', 'REJECTED'],
+  UNDER_REVIEW: ['NEED_INFORMATION', 'RESOLVED', 'REJECTED'],
+  NEED_INFORMATION: ['UNDER_REVIEW', 'RESOLVED', 'REJECTED'],
+  RESOLVED: [],
+  REJECTED: [],
+}
 
 function addDays(days: number) {
   const value = new Date()
@@ -37,6 +46,7 @@ function defaultShipmentForm() {
     shipment_reference: '',
     carrier_name: '',
     tracking_reference: '',
+    transport_mode: 'NOT_SPECIFIED' as const,
     customer_reference: '',
     origin_location_code: '',
     destination_location_code: '',
@@ -63,11 +73,22 @@ function isAtRisk(shipment: Pick<Shipment, 'risk_level'>) {
   return shipment.risk_level === 'WATCH' || shipment.risk_level === 'LATE' || shipment.risk_level === 'EXCEPTION'
 }
 
+function initialShipmentFilter(value: string | null): ShipmentFilter {
+  return value === 'AT_RISK' ? 'AT_RISK' : 'ALL'
+}
+
 function isStaffShipmentEvent(event: ShipmentEvent | CustomerShipmentEvent): event is ShipmentEvent {
   return 'source_provider' in event
 }
 
+function csvCell(value: unknown) {
+  let text = String(value ?? '')
+  if (/^[\s]*[=+\-@]/.test(text)) text = `'${text}`
+  return `"${text.replace(/"/g, '""')}"`
+}
+
 export default function ShipmentsPage() {
+  const [searchParams] = useSearchParams()
   const { hasRole } = useAuth()
   const isCustomer = hasRole('CUSTOMER')
   const isAdmin = hasRole('ADMIN')
@@ -78,9 +99,9 @@ export default function ShipmentsPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [eventOpen, setEventOpen] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [filter, setFilter] = useState<ShipmentFilter>('ALL')
-  const [search, setSearch] = useState('')
-  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<ShipmentFilter>(() => initialShipmentFilter(searchParams.get('filter')))
+  const [search, setSearch] = useState(() => searchParams.get('q') ?? '')
+  const [query, setQuery] = useState(() => searchParams.get('q')?.trim() ?? '')
   const [locationQuery, setLocationQuery] = useState('')
   const [locationSearch, setLocationSearch] = useState('')
   const [shipmentForm, setShipmentForm] = useState(defaultShipmentForm)
@@ -94,6 +115,19 @@ export default function ShipmentsPage() {
   const [weatherRisk, setWeatherRisk] = useState<ShipmentWeatherRisk | null>(null)
   const [weatherRiskError, setWeatherRiskError] = useState('')
   const [loadingWeatherRisk, setLoadingWeatherRisk] = useState(false)
+  const [claimType, setClaimType] = useState<ShipmentClaim['claim_type']>('OTHER')
+  const [claimDescription, setClaimDescription] = useState('')
+  const [savingClaim, setSavingClaim] = useState(false)
+  const [claimActionId, setClaimActionId] = useState<string | null>(null)
+  const [resolutionNotes, setResolutionNotes] = useState<Record<string, string>>({})
+  const [documentType, setDocumentType] = useState<ShipmentDocument['document_type']>('OTHER')
+  const [documentFile, setDocumentFile] = useState<File | null>(null)
+  const [uploadingDocument, setUploadingDocument] = useState(false)
+  const [customerRows, setCustomerRows] = useState<CustomerShipment[]>([])
+  const [customerNextOffset, setCustomerNextOffset] = useState<number | null>(null)
+  const [customerHasMore, setCustomerHasMore] = useState(false)
+  const [loadingCustomerMore, setLoadingCustomerMore] = useState(false)
+  const [customerMoreError, setCustomerMoreError] = useState('')
   const weatherRequestId = useRef(0)
 
   useEffect(() => {
@@ -108,10 +142,20 @@ export default function ShipmentsPage() {
 
   const shipments = useAsync(
     async () => isCustomer
-      ? (await operationsApi.listCustomerShipments()).data
+      ? (await operationsApi.listCustomerShipments({ q: query.length >= 2 ? query : undefined, limit: 50, offset: 0 })).data
       : (await operationsApi.listShipments({ q: query.length >= 2 ? query : undefined, limit: 200 })).data,
-    [isCustomer ? 'customer' : query],
+    [isCustomer ? `customer-${query}` : query],
   )
+  const firstCustomerPage = isCustomer && shipments.data && !Array.isArray(shipments.data)
+    ? shipments.data as CustomerShipmentPage
+    : null
+  useEffect(() => {
+    if (!firstCustomerPage) return
+    setCustomerRows(firstCustomerPage.items)
+    setCustomerNextOffset(firstCustomerPage.next_offset)
+    setCustomerHasMore(firstCustomerPage.has_more)
+    setCustomerMoreError('')
+  }, [firstCustomerPage])
   const integrations = useAsync(
     async () => isCustomer
       ? { fedex_enabled: false, fedex_environment: 'sandbox' as const, synchronization_mode: 'operator-triggered' as const }
@@ -140,8 +184,45 @@ export default function ShipmentsPage() {
       : null,
     [selectedId, isAdmin],
   )
+  const claims = useAsync(
+    async () => isCustomer || canManage
+      ? (await operationsApi.listShipmentClaims()).data
+      : [],
+    [isCustomer, canManage],
+  )
+  const documents = useAsync(
+    async () => selectedId
+      ? (await operationsApi.listShipmentDocuments(selectedId)).data
+      : [],
+    [selectedId],
+  )
 
-  const rows = shipments.data ?? []
+  const rows: Shipment[] = isCustomer
+    ? customerRows
+    : Array.isArray(shipments.data) ? shipments.data : []
+  const loadMoreCustomerShipments = async () => {
+    if (customerNextOffset === null || loadingCustomerMore) return
+    setLoadingCustomerMore(true)
+    setCustomerMoreError('')
+    try {
+      const page = (await operationsApi.listCustomerShipments({
+        q: query.length >= 2 ? query : undefined,
+        limit: 50,
+        offset: customerNextOffset,
+      })).data
+      setCustomerRows((current) => {
+        const merged = new Map(current.map((shipment) => [shipment.id, shipment]))
+        for (const shipment of page.items) merged.set(shipment.id, shipment)
+        return [...merged.values()]
+      })
+      setCustomerNextOffset(page.next_offset)
+      setCustomerHasMore(page.has_more)
+    } catch {
+      setCustomerMoreError(t('shipments.moreError'))
+    } finally {
+      setLoadingCustomerMore(false)
+    }
+  }
   const locationReferenceCodes = useMemo(
     () => [...new Set([
       ...rows.flatMap((shipment) => [shipment.origin_location_code, shipment.destination_location_code]),
@@ -194,6 +275,14 @@ export default function ShipmentsPage() {
   )
   const routeLabel = (origin: string, destination: string) =>
     `${locationNames.get(origin) ?? origin}${locationNames.has(origin) ? ` (${origin})` : ''} → ${locationNames.get(destination) ?? destination}${locationNames.has(destination) ? ` (${destination})` : ''}`
+  const transportModeLabel = (mode: Shipment['transport_mode']) => {
+    if (mode === 'ROAD') return t('shipments.modeRoad')
+    if (mode === 'RAIL') return t('shipments.modeRail')
+    if (mode === 'SEA') return t('shipments.modeSea')
+    if (mode === 'AIR') return t('shipments.modeAir')
+    if (mode === 'MULTIMODAL') return t('shipments.modeMultimodal')
+    return t('shipments.modeUnknown')
+  }
   const locationLabel = (code: string | null | undefined) => {
     if (!code) return '—'
     return locationNames.has(code) ? `${locationNames.get(code)} (${code})` : code
@@ -216,6 +305,7 @@ export default function ShipmentsPage() {
         shipment_reference: shipmentForm.shipment_reference.trim(),
         carrier_name: shipmentForm.carrier_name.trim(),
         tracking_reference: shipmentForm.tracking_reference.trim(),
+        transport_mode: shipmentForm.transport_mode,
         customer_reference: shipmentForm.customer_reference.trim() || null,
         origin_location_code: shipmentForm.origin_location_code.trim().toUpperCase(),
         destination_location_code: shipmentForm.destination_location_code.trim().toUpperCase(),
@@ -313,6 +403,74 @@ export default function ShipmentsPage() {
     }
   }
 
+  async function submitClaim(event: FormEvent) {
+    event.preventDefault()
+    if (!selectedId) return
+    setSavingClaim(true)
+    try {
+      await operationsApi.createShipmentClaim(selectedId, {
+        claim_type: claimType,
+        description: claimDescription.trim(),
+      })
+      showToast('success', t('shipments.claimSubmitted'))
+      setClaimDescription('')
+      setClaimType('OTHER')
+      await claims.reload()
+    } catch (error) {
+      showToast('error', t('toast.createFailed'), error instanceof Error ? error.message : t('error.unknown'))
+    } finally {
+      setSavingClaim(false)
+    }
+  }
+
+  async function changeClaimStatus(claim: ShipmentClaim, status: ShipmentClaim['status']) {
+    setClaimActionId(claim.id)
+    try {
+      await operationsApi.updateShipmentClaim(claim.id, {
+        status,
+        resolution_note: resolutionNotes[claim.id] ?? claim.resolution_note ?? null,
+      })
+      showToast('success', t('shipments.claimUpdated'))
+      await claims.reload()
+    } catch (error) {
+      showToast('error', t('toast.actionFailed'), error instanceof Error ? error.message : t('error.unknown'))
+    } finally {
+      setClaimActionId(null)
+    }
+  }
+
+  async function uploadDocument(event: FormEvent) {
+    event.preventDefault()
+    if (!selectedId || !documentFile) return
+    setUploadingDocument(true)
+    try {
+      await operationsApi.uploadShipmentDocument(selectedId, documentType, documentFile)
+      showToast('success', t('shipments.documentUploaded'), documentFile.name)
+      setDocumentFile(null)
+      const input = document.getElementById('shipment-document-file') as HTMLInputElement | null
+      if (input) input.value = ''
+      await documents.reload()
+    } catch (error) {
+      showToast('error', t('toast.createFailed'), error instanceof Error ? error.message : t('error.unknown'))
+    } finally {
+      setUploadingDocument(false)
+    }
+  }
+
+  async function downloadDocument(documentRow: ShipmentDocument) {
+    try {
+      const blob = await operationsApi.downloadShipmentDocument(documentRow.id)
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = documentRow.file_name
+      anchor.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (error) {
+      showToast('error', t('toast.actionFailed'), error instanceof Error ? error.message : t('error.unknown'))
+    }
+  }
+
   function filters(): { id: ShipmentFilter; label: string; count: number }[] {
     return [
       { id: 'ALL', label: t('shipments.all'), count: counts.all },
@@ -331,6 +489,19 @@ export default function ShipmentsPage() {
         subtitle={t('page.shipments.subtitle')}
         actions={(
           <>
+            {isCustomer && <button className="btn btn-secondary" type="button" onClick={() => {
+              const columns = ['Shipment reference', 'Tracking reference', 'Carrier', 'Transport mode', 'Origin UN/LOCODE', 'Destination UN/LOCODE', 'Status', 'Risk', 'Planned arrival', 'Estimated arrival']
+              const lines = filtered.map((row) => [row.shipment_reference, row.tracking_reference, row.carrier_name, row.transport_mode, row.origin_location_code, row.destination_location_code, row.status, row.risk_level, row.planned_arrival_at, row.estimated_arrival_at ?? ''])
+              const csv = [columns, ...lines].map((line) => line.map(csvCell).join(',')).join('\r\n')
+              const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }))
+              const anchor = document.createElement('a')
+              anchor.href = url
+              anchor.download = 'customer-shipment-report.csv'
+              document.body.appendChild(anchor)
+              anchor.click()
+              anchor.remove()
+              window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+            }}>{t('shipments.exportLoaded')}</button>}
             {canManage && (
               <PageCreateToggle
                 open={createOpen}
@@ -414,6 +585,17 @@ export default function ShipmentsPage() {
                 <input id="shipment-tracking-reference" className="input" required minLength={2} maxLength={100} value={shipmentForm.tracking_reference} onChange={(event) => setShipmentForm({ ...shipmentForm, tracking_reference: event.target.value })} />
               </div>
               <div className="form-field">
+                <label htmlFor="shipment-transport-mode">{t('shipments.transportMode')}</label>
+                <select id="shipment-transport-mode" className="input" value={shipmentForm.transport_mode} onChange={(event) => setShipmentForm({ ...shipmentForm, transport_mode: event.target.value as typeof shipmentForm.transport_mode })}>
+                  <option value="NOT_SPECIFIED">{t('shipments.modeUnknown')}</option>
+                  <option value="ROAD">{t('shipments.modeRoad')}</option>
+                  <option value="RAIL">{t('shipments.modeRail')}</option>
+                  <option value="SEA">{t('shipments.modeSea')}</option>
+                  <option value="AIR">{t('shipments.modeAir')}</option>
+                  <option value="MULTIMODAL">{t('shipments.modeMultimodal')}</option>
+                </select>
+              </div>
+              <div className="form-field">
                 <label htmlFor="shipment-customer-reference">{t('shipments.customerReference')} <span className="shipment-optional">({t('common.optional')})</span></label>
                 <input id="shipment-customer-reference" className="input" maxLength={100} value={shipmentForm.customer_reference} onChange={(event) => setShipmentForm({ ...shipmentForm, customer_reference: event.target.value })} />
               </div>
@@ -482,10 +664,13 @@ export default function ShipmentsPage() {
               <h3>{matchingRows.length === 0 ? t('shipments.emptyTitle') : t('common.noResults')}</h3>
               <p>{matchingRows.length === 0 ? t('shipments.emptyDescription') : t('shipments.noResults')}</p>
               {matchingRows.length === 0 && canManage && <button className="btn btn-primary" type="button" onClick={() => setCreateOpen(true)}>{t('shipments.add')}</button>}
+              {isCustomer && customerHasMore && <button className="btn btn-secondary" type="button" onClick={() => void loadMoreCustomerShipments()} disabled={loadingCustomerMore}>{loadingCustomerMore ? t('shipments.loadingMore') : t('shipments.loadMore')}</button>}
+              {customerMoreError && <p className="shipment-inline-error" role="alert">{customerMoreError}</p>}
             </div>
           ) : (
-            <div className="shipment-table-scroll">
-              <table className="shipment-table">
+            <>
+              <div className="shipment-table-scroll">
+                <table className="shipment-table">
                 <thead>
                   <tr>
                     <th scope="col">{t('shipments.reference')}</th>
@@ -506,15 +691,23 @@ export default function ShipmentsPage() {
                         </button>
                       </td>
                       <td><span className="shipment-route-cell">{routeLabel(shipment.origin_location_code, shipment.destination_location_code)}</span></td>
-                      <td><span className="shipment-carrier-cell">{shipment.carrier_name}</span><small className={`shipment-priority shipment-priority-${shipment.priority.toLowerCase()}`}>{tStatus(shipment.priority, t)}</small></td>
+                      <td><span className="shipment-carrier-cell">{shipment.carrier_name}</span><small className="shipment-priority">{transportModeLabel(shipment.transport_mode)}</small></td>
                       <td><strong className="shipment-date">{formatDate(shipment.estimated_arrival_at ?? shipment.planned_arrival_at, locale)}</strong><span className="shipment-date-hint">{shipment.estimated_arrival_at ? t('shipments.estimatedArrival') : t('shipments.arrival')}</span></td>
                       <td><span className="shipment-badges"><StatusBadge status={shipment.status} /><StatusBadge status={shipment.risk_level} /></span></td>
                       <td><button className="shipment-open-button" type="button" onClick={() => { setSelectedId(shipment.id); setEventOpen(false) }} aria-label={`${t('common.viewDetails')}: ${shipment.shipment_reference}`}>→</button></td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
-            </div>
+                </table>
+              </div>
+              {isCustomer && customerHasMore && <div className="shipment-pagination">
+                <button className="btn btn-secondary" type="button" onClick={() => void loadMoreCustomerShipments()} disabled={loadingCustomerMore}>
+                  {loadingCustomerMore ? t('shipments.loadingMore') : t('shipments.loadMore')}
+                </button>
+                <span>{t('shipments.showingCount')} {formatNumber(customerRows.length, locale)}. {t('shipments.exportScope')}</span>
+              </div>}
+              {customerMoreError && <p className="shipment-inline-error" role="alert">{customerMoreError}</p>}
+            </>
           )}
         </section>
 
@@ -541,6 +734,7 @@ export default function ShipmentsPage() {
                 </div>
                 <div className="shipment-detail-facts">
                   <div><span>{t('shipments.carrier')}</span><strong>{selected.shipment.carrier_name}</strong></div>
+                  <div><span>{t('shipments.transportMode')}</span><strong>{transportModeLabel(selected.shipment.transport_mode)}</strong></div>
                   <div><span>{t('shipments.priority')}</span><strong>{tStatus(selected.shipment.priority, t)}</strong></div>
                   <div><span>{t('shipments.arrival')}</span><strong>{formatDate(selected.shipment.planned_arrival_at, locale)}</strong></div>
                   <div><span>{t('shipments.estimatedArrival')}</span><strong>{selected.shipment.estimated_arrival_at ? formatDate(selected.shipment.estimated_arrival_at, locale) : t('common.none')}</strong><small>{selected.shipment.estimated_arrival_source === 'FEDEX' ? t('shipments.estimatedSourceFedex') : selected.shipment.estimated_arrival_source ? t('shipments.estimatedSourceManual') : ''}</small></div>
@@ -549,6 +743,47 @@ export default function ShipmentsPage() {
                   <StatusBadge status={selected.shipment.risk_level} />
                   <p>{selected.shipment.risk_reason}</p>
                 </div>
+                <section className="shipment-documents-panel" aria-labelledby="shipment-documents-title">
+                  <div className="shipment-panel-heading">
+                    <div><h3 id="shipment-documents-title">{t('shipments.documentsTitle')}</h3><p>{t('shipments.documentsHelp')}</p></div>
+                    <span>{documents.data?.length ?? 0}</span>
+                  </div>
+                  {documents.error && <p className="shipment-inline-error" role="alert">{documents.error}</p>}
+                  {documents.loading ? <p className="shipment-panel-empty">{t('common.loading')}</p> : documents.data?.length ? (
+                    <ul className="shipment-document-list">
+                      {documents.data.map((row) => <li key={row.id}>
+                        <div><strong>{row.file_name}</strong><span>{t(`shipments.documentType${row.document_type}`)} · {(row.size_bytes / 1024 / 1024).toFixed(2)} MB</span></div>
+                        <button className="btn btn-secondary btn-sm" type="button" onClick={() => void downloadDocument(row)}>{t('shipments.downloadDocument')}</button>
+                      </li>)}
+                    </ul>
+                  ) : <p className="shipment-panel-empty">{t('shipments.noDocuments')}</p>}
+                  {canManage && <form className="shipment-document-upload" onSubmit={(event) => void uploadDocument(event)}>
+                    <label htmlFor="shipment-document-type">{t('shipments.documentType')}</label>
+                    <select id="shipment-document-type" className="input" value={documentType} onChange={(event) => setDocumentType(event.target.value as ShipmentDocument['document_type'])}>
+                      <option value="COMMERCIAL_INVOICE">{t('shipments.documentTypeCOMMERCIAL_INVOICE')}</option>
+                      <option value="PACKING_LIST">{t('shipments.documentTypePACKING_LIST')}</option>
+                      <option value="BILL_OF_LADING">{t('shipments.documentTypeBILL_OF_LADING')}</option>
+                      <option value="PROOF_OF_DELIVERY">{t('shipments.documentTypePROOF_OF_DELIVERY')}</option>
+                      <option value="OTHER">{t('shipments.documentTypeOTHER')}</option>
+                    </select>
+                    <label htmlFor="shipment-document-file">{t('shipments.selectPdf')}</label>
+                    <input id="shipment-document-file" className="input" type="file" accept="application/pdf,.pdf" onChange={(event) => setDocumentFile(event.target.files?.[0] ?? null)} />
+                    <button className="btn btn-secondary btn-sm" type="submit" disabled={uploadingDocument || !documentFile}>
+                      {uploadingDocument ? t('common.processing') : t('shipments.uploadDocument')}
+                    </button>
+                  </form>}
+                </section>
+                {isCustomer && <form className="shipment-claim-form" onSubmit={(event) => void submitClaim(event)}>
+                  <h3>{t('shipments.claimTitle')}</h3>
+                  <p>{t('shipments.claimHelp')}</p>
+                  <div className="form-field"><label htmlFor="shipment-claim-type">{t('shipments.claimType')}</label>
+                    <select id="shipment-claim-type" className="input" value={claimType} onChange={(event) => setClaimType(event.target.value as ShipmentClaim['claim_type'])}>
+                      <option value="DAMAGE">{t('shipments.claimTypeDAMAGE')}</option><option value="DELAY">{t('shipments.claimTypeDELAY')}</option><option value="MISSING">{t('shipments.claimTypeMISSING')}</option><option value="DOCUMENT">{t('shipments.claimTypeDOCUMENT')}</option><option value="OTHER">{t('shipments.claimTypeOTHER')}</option>
+                    </select>
+                  </div>
+                  <div className="form-field"><label htmlFor="shipment-claim-description">{t('shipments.claimDescription')}</label><textarea id="shipment-claim-description" className="input" required minLength={10} maxLength={2000} rows={3} value={claimDescription} onChange={(event) => setClaimDescription(event.target.value)} /></div>
+                  <button className="btn btn-primary btn-sm" type="submit" disabled={savingClaim}>{savingClaim ? t('common.processing') : t('shipments.submitClaim')}</button>
+                </form>}
                 {!isCustomer && canSeeWeatherRisk && (
                   <section className="shipment-weather-card" aria-labelledby="shipment-weather-title">
                     <div className="shipment-weather-heading">
@@ -661,6 +896,23 @@ export default function ShipmentsPage() {
           </aside>
         )}
       </div>
+      {(isCustomer || canManage) && <section className="card shipment-claims-panel" aria-labelledby="shipment-claims-title">
+        <div className="shipment-panel-heading"><div><span className="shipment-detail-eyebrow">{t('shipments.claimEyebrow')}</span><h2 id="shipment-claims-title">{t('shipments.claimsTitle')}</h2><p>{t('shipments.claimsHelp')}</p></div><span>{claims.data?.length ?? 0}</span></div>
+        {claims.error && <div className="alert alert-error" role="alert">{claims.error}</div>}
+        {claims.loading ? <p className="shipment-panel-empty">{t('common.loading')}</p> : claims.data?.length ? <div className="shipment-claims-list">
+          {claims.data.map((claim) => <article key={claim.id} className="shipment-claim-row">
+            <div className="shipment-claim-row-main"><div><button className="shipment-claim-reference" type="button" onClick={() => setSelectedId(claim.shipment_id)}>{claim.shipment_reference}</button><span>{t(`shipments.claimType${claim.claim_type}`)} · {formatDate(claim.created_at, locale)}</span></div><StatusBadge status={claim.status} /></div>
+            <p>{claim.description}</p>
+            {claim.resolution_note && <small>{t('shipments.resolutionNote')}: {claim.resolution_note}</small>}
+            {canManage && <div className="shipment-claim-review">
+              <label><span>{t('shipments.resolutionNote')}</span><input className="input" maxLength={2000} value={resolutionNotes[claim.id] ?? claim.resolution_note ?? ''} onChange={(event) => setResolutionNotes((previous) => ({ ...previous, [claim.id]: event.target.value }))} placeholder={t('shipments.resolutionPlaceholder')} /></label>
+              <label><span>{t('shipments.updateClaimStatus')}</span><select className="input" value={claim.status} disabled={claimActionId === claim.id} onChange={(event) => void changeClaimStatus(claim, event.target.value as ShipmentClaim['status'])}>
+                {[claim.status, ...claimNextStatuses[claim.status]].map((status) => <option key={status} value={status}>{t(`status.${status}`)}</option>)}
+              </select></label>
+            </div>}
+          </article>)}
+        </div> : <p className="shipment-panel-empty">{t('shipments.noClaims')}</p>}
+      </section>}
     </div>
   )
 }

@@ -30,6 +30,12 @@ _INTERNAL_CALLS: set[tuple[str, str, str, str]] = {
     ("pricing-service", "workflow-service", "POST", "/api/v1/workflows/start"),
     ("billing-service", "workflow-service", "POST", "/api/v1/workflows/start"),
     ("workflow-service", "contract-service", "POST", "/api/v1/internal/workflow-status"),
+    (
+        "operation-service",
+        "contract-service",
+        "POST",
+        "/api/v1/internal/customer-portal-accounts/resolve",
+    ),
     ("workflow-service", "pricing-service", "POST", "/api/v1/internal/workflow-status"),
     ("workflow-service", "billing-service", "POST", "/api/v1/internal/workflow-status"),
     ("contract-service", "notification-service", "POST", "/api/v1/notifications"),

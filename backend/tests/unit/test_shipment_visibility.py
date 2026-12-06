@@ -1,6 +1,6 @@
 import importlib.util
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -191,6 +191,87 @@ def test_shipment_schema_normalizes_codes_and_rejects_naive_or_invalid_schedules
         )
 
 
+def test_quote_request_schema_normalizes_route_and_rejects_invalid_inputs():
+    create = schemas.QuoteRequestCreate
+    request = create(
+        origin_location_code="vnsgn",
+        destination_location_code="sgsin",
+        transport_mode="SEA",
+        ready_date=date.today() + timedelta(days=3),
+        cargo_description="  2 pallets, 800 kg, non-hazardous  ",
+    )
+    assert request.origin_location_code == "VNSGN"
+    assert request.destination_location_code == "SGSIN"
+    assert request.cargo_description == "2 pallets, 800 kg, non-hazardous"
+    assert request.dangerous_goods_status == "UNKNOWN"
+
+    measured = create(
+        origin_location_code="VNSGN",
+        destination_location_code="SGSIN",
+        transport_mode="SEA",
+        ready_date=date.today() + timedelta(days=3),
+        cargo_description="Two pallets of non-hazardous goods",
+        package_count=2,
+        gross_weight_kg="800.500",
+        volume_cbm="1.250",
+        dangerous_goods_status="NO",
+        special_handling_instructions="  Keep dry  ",
+    )
+    assert measured.package_count == 2
+    assert str(measured.gross_weight_kg) == "800.500"
+    assert str(measured.volume_cbm) == "1.250"
+    assert measured.special_handling_instructions == "Keep dry"
+    quote_output = schemas.QuoteRequestOut(
+        id="53e6b134-b877-470f-ae0a-052d4a3384b5",
+        customer_id="18d2ef67-6e0f-4eb1-9df1-488caa4fa419",
+        company_name="Example Freight",
+        customer_verified=True,
+        origin_location_code="VNSGN",
+        destination_location_code="SGSIN",
+        transport_mode="SEA",
+        ready_date=date.today() + timedelta(days=3),
+        cargo_description="Two pallets of non-hazardous goods",
+        package_count=measured.package_count,
+        gross_weight_kg=measured.gross_weight_kg,
+        volume_cbm=measured.volume_cbm,
+        dangerous_goods_status=measured.dangerous_goods_status,
+        special_handling_instructions=measured.special_handling_instructions,
+        status="NEW",
+        response_note=None,
+        created_at="2026-12-06T00:00:00Z",
+        updated_at="2026-12-06T00:00:00Z",
+    )
+    serialized = quote_output.model_dump(mode="json")
+    assert serialized["gross_weight_kg"] == 800.5
+    assert serialized["volume_cbm"] == 1.25
+
+    invalid_common = {
+        "origin_location_code": "VNSGN",
+        "destination_location_code": "SGSIN",
+        "transport_mode": "SEA",
+        "ready_date": date.today() + timedelta(days=1),
+        "cargo_description": "Cargo for export",
+    }
+    with pytest.raises(ValidationError):
+        create(**{**invalid_common, "company_name": "Customer supplied name"})
+    with pytest.raises(ValidationError):
+        create(**{**invalid_common, "cargo_description": "      "})
+    with pytest.raises(ValidationError):
+        create(**{**invalid_common, "gross_weight_kg": 0})
+    with pytest.raises(ValidationError):
+        create(**{**invalid_common, "volume_cbm": "10000000.000"})
+    with pytest.raises(ValidationError):
+        create(**{**invalid_common, "package_count": 100001})
+    with pytest.raises(ValidationError):
+        create(**{**invalid_common, "dangerous_goods_status": "MAYBE"})
+    with pytest.raises(ValidationError):
+        create(**{**invalid_common, "special_handling_instructions": "x" * 1001})
+    with pytest.raises(ValidationError):
+        create(**{**invalid_common, "destination_location_code": "VNSGN"})
+    with pytest.raises(ValidationError, match="today or later"):
+        create(**{**invalid_common, "ready_date": date.today() - timedelta(days=1)})
+
+
 def test_event_schema_requires_timezone_and_four_character_code():
     event = schemas.ShipmentEventCreate(
         event_type="TRANSPORT",
@@ -212,4 +293,22 @@ def test_event_schema_requires_timezone_and_four_character_code():
             milestone="ARRIVED",
             event_datetime="2026-12-01T11:00:00",
             description="No timezone or valid event code",
+        )
+
+
+def test_customer_shipment_page_exposes_bounded_continuation_metadata():
+    page = schemas.CustomerShipmentPageOut(
+        items=[], limit=50, offset=100, has_more=True, next_offset=150
+    )
+    assert page.model_dump() == {
+        "items": [],
+        "limit": 50,
+        "offset": 100,
+        "has_more": True,
+        "next_offset": 150,
+    }
+
+    with pytest.raises(ValidationError):
+        schemas.CustomerShipmentPageOut(
+            items=[], limit=50, offset=100, has_more=True, next_offset=None
         )

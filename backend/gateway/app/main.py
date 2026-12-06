@@ -1,7 +1,9 @@
 import asyncio
+import base64
 import hashlib
 import json
 import logging
+import re
 import secrets
 import time
 from contextlib import asynccontextmanager
@@ -34,7 +36,10 @@ async def lifespan(application: FastAPI):
     try:
         yield
     finally:
-        await application.state.upstream_client.aclose()
+        try:
+            await application.state.upstream_client.aclose()
+        finally:
+            await _close_redis()
 
 
 app = FastAPI(
@@ -88,6 +93,18 @@ SERVICE_AUTH_TARGETS = {
 
 _redis: redis.Redis | None = None
 logger = logging.getLogger(__name__)
+_RATE_LIMIT_SCRIPT = (
+    "local count = redis.call('INCR', KEYS[1]); "
+    "if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]); end; "
+    "return count"
+)
+_REDIS_OPERATION_TIMEOUT_SECONDS = 1.5
+_IDEMPOTENCY_RESPONSE_HEADERS = (
+    "content-disposition",
+    "cache-control",
+    "x-content-type-options",
+)
+_BODYLESS_HTTP_STATUSES = {204, 205, 304}
 
 
 async def get_redis() -> redis.Redis:
@@ -95,6 +112,141 @@ async def get_redis() -> redis.Redis:
     if _redis is None:
         _redis = redis.from_url(settings.redis_url, decode_responses=True)
     return _redis
+
+
+async def _close_redis() -> None:
+    global _redis
+    client = _redis
+    _redis = None
+    if client is None:
+        return
+    try:
+        await client.aclose()
+    except Exception as exc:
+        logger.warning("Gateway Redis pool close failed error_type=%s", type(exc).__name__)
+
+
+async def _redis_call(operation, *, context: str):
+    try:
+        return await asyncio.wait_for(operation, timeout=_REDIS_OPERATION_TIMEOUT_SECONDS)
+    except (redis.RedisError, TimeoutError, OSError) as exc:
+        logger.warning("Gateway Redis operation unavailable context=%s", context)
+        raise HTTPException(
+            status_code=503, detail="Gateway state store is temporarily unavailable"
+        ) from exc
+
+
+async def _increment_rate_limit(key: str, *, window_seconds: int = 60, store=None) -> int:
+    rate_store = store or await get_redis()
+    count = await _redis_call(
+        rate_store.eval(_RATE_LIMIT_SCRIPT, 1, key, window_seconds),
+        context="rate-limit counter",
+    )
+    return int(count)
+
+
+def _restore_idempotency_response(payload: dict) -> Response:
+    try:
+        status_code = int(payload["status"])
+        if not 100 <= status_code < 500:
+            raise ValueError("Invalid cached status")
+
+        if "body_base64" in payload:
+            content = base64.b64decode(payload["body_base64"], validate=True)
+            media_type = payload.get("content_type")
+            cached_headers = payload.get("headers", {})
+        else:
+            # Read entries written by the previous JSON-only cache format until they expire.
+            content = (
+                b""
+                if status_code in _BODYLESS_HTTP_STATUSES
+                else json.dumps(payload["body"]).encode("utf-8")
+            )
+            media_type = None if status_code in _BODYLESS_HTTP_STATUSES else "application/json"
+            cached_headers = {}
+
+        if status_code in _BODYLESS_HTTP_STATUSES:
+            content = b""
+            media_type = None
+        if media_type is not None and not isinstance(media_type, str):
+            raise ValueError("Invalid cached content type")
+        if not isinstance(cached_headers, dict):
+            raise ValueError("Invalid cached response headers")
+        headers = {
+            key: cached_headers[key]
+            for key in _IDEMPOTENCY_RESPONSE_HEADERS
+            if isinstance(cached_headers.get(key), str)
+        }
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+        logger.error("Invalid idempotency response cache entry")
+        raise HTTPException(
+            status_code=503, detail="Cached request response is unavailable"
+        ) from exc
+
+    return Response(
+        content=content, status_code=status_code, media_type=media_type, headers=headers
+    )
+
+
+def _cached_idempotency_response(cached: str, fingerprint: str) -> Response:
+    try:
+        payload = json.loads(cached)
+    except (TypeError, json.JSONDecodeError) as exc:
+        logger.error("Invalid idempotency response cache JSON")
+        raise HTTPException(
+            status_code=503, detail="Cached request response is unavailable"
+        ) from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=503, detail="Cached request response is unavailable")
+    if payload.get("fingerprint") != fingerprint:
+        raise HTTPException(
+            status_code=409, detail="Idempotency key was already used for another request"
+        )
+    return _restore_idempotency_response(payload)
+
+
+@app.get("/api/v1/public/tracking/{reference}")
+async def public_tracking(reference: str, request: Request):
+    """Rate-limited public milestone lookup; the upstream service returns a safe projection."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{1,99}", reference):
+        raise HTTPException(status_code=404, detail="Shipment not found")
+
+    client_ip = request.client.host if request.client else "unknown"
+    rate_bucket = int(time.time() // 60)
+    rate_key = f"rate:public-tracking:{client_ip}:{rate_bucket}"
+    try:
+        count = await _increment_rate_limit(rate_key)
+    except HTTPException as exc:
+        raise HTTPException(status_code=503, detail="Tracking is temporarily unavailable") from exc
+    if count > 15:
+        raise HTTPException(status_code=429, detail="Too many tracking lookups. Try again shortly.")
+
+    upstream_path = f"/api/v1/shipments/public/{reference}"
+    headers = signed_internal_headers("api-gateway", method="GET", path=upstream_path)
+    try:
+        response = await request.app.state.upstream_client.get(
+            f"{settings.operation_service_url}{upstream_path}",
+            headers=headers,
+            timeout=httpx.Timeout(10.0, connect=2.0, pool=2.0),
+        )
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status_code=503, detail="Tracking is temporarily unavailable") from exc
+    except httpx.RequestError as exc:
+        logger.warning("Public tracking upstream unavailable error_type=%s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Tracking is temporarily unavailable") from exc
+    if response.status_code >= 500:
+        logger.warning("Public tracking upstream returned status=%s", response.status_code)
+        raise HTTPException(status_code=503, detail="Tracking is temporarily unavailable")
+    return Response(
+        content=b"" if response.status_code in _BODYLESS_HTTP_STATUSES else response.content,
+        status_code=response.status_code,
+        media_type=(
+            None
+            if response.status_code in _BODYLESS_HTTP_STATUSES
+            else response.headers.get("content-type")
+        ),
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @app.exception_handler(AppError)
@@ -138,11 +290,9 @@ async def _proxy_to_service(
     ):
         raise HTTPException(status_code=403, detail="Insufficient role for this resource")
 
-    r = await get_redis()
     rate_key = f"rate:{user.get('sub')}:{int(time.time() // 60)}"
-    count = await r.incr(rate_key)
-    if count == 1:
-        await r.expire(rate_key, 60)
+    r = await get_redis()
+    count = await _increment_rate_limit(rate_key, store=r)
     if count > settings.rate_limit_per_minute:
         raise HTTPException(status_code=429, detail="Rate limit exceeded — try again shortly")
 
@@ -165,31 +315,24 @@ async def _proxy_to_service(
         key_digest = hashlib.sha256(idempotency_key.encode()).hexdigest()
         cache_key = f"idempotency:{user.get('sub')}:{service}:{path}:{key_digest}"
         lock_key = f"{cache_key}:lock"
-        r = await get_redis()
-        cached = await r.get(cache_key)
+        cached = await _redis_call(r.get(cache_key), context="idempotency lookup")
         if cached:
-            payload = json.loads(cached)
-            if payload.get("fingerprint") != fingerprint:
-                raise HTTPException(
-                    status_code=409, detail="Idempotency key was already used for another request"
-                )
-            return JSONResponse(status_code=payload["status"], content=payload["body"])
+            return _cached_idempotency_response(cached, fingerprint)
         lock_token = secrets.token_urlsafe(24)
-        acquired = await r.set(lock_key, lock_token, ex=60, nx=True)
+        acquired = await _redis_call(
+            r.set(lock_key, lock_token, ex=60, nx=True), context="idempotency lock"
+        )
         if not acquired:
             for _ in range(100):
                 await asyncio.sleep(0.1)
-                cached = await r.get(cache_key)
+                cached = await _redis_call(r.get(cache_key), context="idempotency wait lookup")
                 if cached:
-                    payload = json.loads(cached)
-                    if payload.get("fingerprint") != fingerprint:
-                        raise HTTPException(
-                            status_code=409,
-                            detail="Idempotency key was already used for another request",
-                        )
-                    return JSONResponse(status_code=payload["status"], content=payload["body"])
-                if not await r.exists(lock_key):
-                    acquired = await r.set(lock_key, lock_token, ex=60, nx=True)
+                    return _cached_idempotency_response(cached, fingerprint)
+                if not await _redis_call(r.exists(lock_key), context="idempotency lock check"):
+                    acquired = await _redis_call(
+                        r.set(lock_key, lock_token, ex=60, nx=True),
+                        context="idempotency lock retry",
+                    )
                     if acquired:
                         break
             if not acquired:
@@ -244,17 +387,30 @@ async def _proxy_to_service(
 
         if cache_key and response.status_code < 500:
             try:
-                body_json = response.json()
-            except Exception:
-                body_json = {"raw": response.text}
-            r = await get_redis()
-            await r.setex(
-                cache_key,
-                86400,
-                json.dumps(
-                    {"status": response.status_code, "body": body_json, "fingerprint": fingerprint}
-                ),
-            )
+                await _redis_call(
+                    r.setex(
+                        cache_key,
+                        86400,
+                        json.dumps(
+                            {
+                                "status": response.status_code,
+                                "body_base64": base64.b64encode(response.content).decode("ascii"),
+                                "content_type": response.headers.get("content-type"),
+                                "headers": {
+                                    key: response.headers[key]
+                                    for key in _IDEMPOTENCY_RESPONSE_HEADERS
+                                    if key in response.headers
+                                },
+                                "fingerprint": fingerprint,
+                            }
+                        ),
+                    ),
+                    context="idempotency response cache",
+                )
+            except HTTPException:
+                # The upstream action is already complete. Preserve its response so a
+                # Redis cache outage does not turn a successful write into an ambiguous 503.
+                logger.error("Idempotency response could not be cached after upstream success")
 
     except httpx.TimeoutException:
         logger.warning("Upstream service timed out: service=%s", service)
@@ -286,14 +442,29 @@ async def _proxy_to_service(
         )
     finally:
         if lock_key and lock_token:
-            r = await get_redis()
-            if await r.get(lock_key) == lock_token:
-                await r.delete(lock_key)
+            try:
+                current_token = await _redis_call(
+                    r.get(lock_key), context="idempotency lock cleanup"
+                )
+                if current_token == lock_token:
+                    await _redis_call(r.delete(lock_key), context="idempotency lock release")
+            except HTTPException:
+                # Lock expiry remains the fallback; cleanup must not mask the API response.
+                pass
 
     return Response(
-        content=response.content,
+        content=b"" if response.status_code in _BODYLESS_HTTP_STATUSES else response.content,
         status_code=response.status_code,
-        media_type=response.headers.get("content-type"),
+        media_type=(
+            None
+            if response.status_code in _BODYLESS_HTTP_STATUSES
+            else response.headers.get("content-type")
+        ),
+        headers={
+            key: response.headers[key]
+            for key in _IDEMPOTENCY_RESPONSE_HEADERS
+            if key in response.headers
+        },
     )
 
 
@@ -313,11 +484,8 @@ async def proxy_reefer_device_webhook(device_id: str, request: Request):
     body = httpx.Request("POST", "http://udpt.invalid", json=payload).content
     client_ip = request.client.host if request.client else "unknown"
     rate_bucket = int(time.time() // 60)
-    rate_store = await get_redis()
     rate_key = f"rate:reefer-webhook:{client_ip}:{rate_bucket}"
-    count = await rate_store.incr(rate_key)
-    if count == 1:
-        await rate_store.expire(rate_key, 60)
+    count = await _increment_rate_limit(rate_key)
     if count > 120:
         raise HTTPException(status_code=429, detail="Sensor webhook rate limit exceeded")
 
@@ -392,11 +560,8 @@ async def receive_fedex_aiv_webhook(request: Request):
 
     client_ip = request.client.host if request.client else "unknown"
     rate_bucket = int(time.time() // 60)
-    rate_store = await get_redis()
     rate_key = f"rate:fedex-aiv:{client_ip}:{rate_bucket}"
-    count = await rate_store.incr(rate_key)
-    if count == 1:
-        await rate_store.expire(rate_key, 60)
+    count = await _increment_rate_limit(rate_key)
     if count > 600:
         raise HTTPException(status_code=429, detail="Webhook rate limit exceeded")
 

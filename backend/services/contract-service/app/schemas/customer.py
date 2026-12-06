@@ -1,7 +1,7 @@
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class CustomerCreate(BaseModel):
@@ -39,6 +39,57 @@ class CustomerOut(BaseModel):
     contact_phone: str | None
     customer_type: str | None
     status: str
+
+
+class CustomerPortalAccountCreate(BaseModel):
+    oidc_subject: str = Field(min_length=1, max_length=128)
+    verification_note: str = Field(min_length=8, max_length=500)
+
+    @field_validator("oidc_subject")
+    @classmethod
+    def normalize_subject(cls, value: str) -> str:
+        if not value or not value.strip():
+            raise ValueError("OIDC subject must be a non-empty opaque identifier")
+        return value
+
+    @field_validator("verification_note")
+    @classmethod
+    def normalize_verification_note(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 8:
+            raise ValueError("Record the out-of-band identity verification reference")
+        return normalized
+
+
+class CustomerPortalAccountOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    customer_id: UUID
+    oidc_subject: str
+    active: bool
+    verified_by: str
+    verification_note: str
+    verified_at: datetime
+    revoked_at: datetime | None
+
+
+class PortalCustomerIdentity(BaseModel):
+    customer_id: UUID
+    customer_code: str
+    customer_name: str
+    status: str
+
+
+class PortalSubjectResolve(BaseModel):
+    oidc_subject: str = Field(min_length=1, max_length=128)
+
+    @field_validator("oidc_subject")
+    @classmethod
+    def normalize_subject(cls, value: str) -> str:
+        if not value or not value.strip():
+            raise ValueError("OIDC subject must be a non-empty opaque identifier")
+        return value
 
 
 class ContractCreate(BaseModel):

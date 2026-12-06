@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useAuth } from '@/context/AuthContext'
 import { notificationsApi } from '@/api/modules'
 import { useAsync } from '@/hooks/useAsync'
@@ -12,8 +13,27 @@ export default function NotificationsPage() {
   const { user } = useAuth()
   const { showToast } = useToast()
   const { t } = useLocale()
-  const userId = user?.username ?? 'sale01'
+  const isCustomer = Boolean(user?.roles.includes('CUSTOMER'))
+  const userId = user?.subject ?? ''
   const items = useAsync(async () => (await notificationsApi.list(userId)).data, [userId])
+  const preferences = useAsync(
+    async () => isCustomer ? (await notificationsApi.getPreferences()).data : null,
+    [isCustomer, userId],
+  )
+  const [savingPreference, setSavingPreference] = useState(false)
+
+  async function updateShipmentAlerts(enabled: boolean) {
+    setSavingPreference(true)
+    try {
+      await notificationsApi.updatePreferences({ customer_shipment_updates_enabled: enabled })
+      showToast('success', t('notifications.preferencesSaved'))
+      await preferences.reload()
+    } catch (error) {
+      showToast('error', t('toast.updateFailed'), error instanceof Error ? error.message : t('error.unknown'))
+    } finally {
+      setSavingPreference(false)
+    }
+  }
 
   async function markRead(item: NotificationItem) {
     try {
@@ -32,6 +52,20 @@ export default function NotificationsPage() {
         title={t('page.notifications.title')}
         subtitle={t('page.notifications.subtitle')}
       />
+
+      {isCustomer && <section className="card notification-preferences-card" aria-labelledby="notification-preferences-title">
+        <div><h2 id="notification-preferences-title">{t('notifications.preferencesTitle')}</h2><p>{t('notifications.preferencesHelp')}</p></div>
+        {preferences.error && <div className="alert alert-error" role="alert">{preferences.error}</div>}
+        <label className="notification-preference-toggle">
+          <span><strong>{t('notifications.shipmentUpdates')}</strong><small>{t('notifications.shipmentUpdatesHelp')}</small></span>
+          <input
+            type="checkbox"
+            checked={preferences.data?.customer_shipment_updates_enabled ?? true}
+            disabled={preferences.loading || savingPreference}
+            onChange={(event) => void updateShipmentAlerts(event.target.checked)}
+          />
+        </label>
+      </section>}
 
       <div className="card">
         <div className="card-header">
