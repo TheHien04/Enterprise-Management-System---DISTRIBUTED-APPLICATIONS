@@ -98,6 +98,7 @@ jobs:
           test -f scripts/check_common_requirements.py
           test -f scripts/compile_python_constraints.sh
           test -f backend/services/operation-service/scripts/reconcile_shipment_documents.py
+          test -f backend/tests/integration/test_shipment_document_upload.py
           test -f infra/k8s/base/kustomization.yaml
           test -f infra/k8s/overlays/course-demo/kustomization.yaml
           test -f infra/k8s/base/app-config.yaml
@@ -132,7 +133,7 @@ jobs:
       - name: Configure local demo stack
         run: cp .env.example .env
       - name: Build and start Compose stack
-        run: docker compose up -d --build
+        run: RATE_LIMIT_PER_MINUTE=2000 CLAMAV_HOST=clamav docker compose --profile antivirus up -d --build
       - name: Wait for gateway health
         run: |
           for attempt in $(seq 1 60); do
@@ -144,10 +145,35 @@ jobs:
           docker compose ps
           docker compose logs --tail=100
           exit 1
+      - name: Wait for ClamAV and verify EICAR detection
+        run: |
+          for attempt in $(seq 1 60); do
+            if docker compose --profile antivirus exec -T clamav clamdscan --ping 2 >/dev/null 2>&1; then
+              break
+            fi
+            if [ "$attempt" -eq 60 ]; then
+              docker compose --profile antivirus logs --tail=100 clamav
+              exit 1
+            fi
+            sleep 5
+          done
+          docker compose exec -T operation-service python - <<'PY'
+          from app.core.uploads import scan_shipment_document
+          from udpt_common.exceptions import ValidationError
+
+          eicar = b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
+          try:
+              scan_shipment_document(eicar, host="clamav")
+          except ValidationError:
+              print("ClamAV rejected the EICAR test signature")
+          else:
+              raise SystemExit("ClamAV did not detect the EICAR test signature")
+          PY
       - name: Run integration scenarios
         env:
           UDPT_GATEWAY_URL: http://127.0.0.1:8080
           UDPT_REQUIRE_INTEGRATION: "true"
+          UDPT_CLAMAV_INTEGRATION: "true"
         run: pytest backend/tests/integration -q
       - uses: actions/setup-node@v4
         with:
@@ -169,7 +195,7 @@ jobs:
         run: |
           token="$(python -c 'import httpx; response = httpx.post("http://127.0.0.1:8080/api/v1/auth/login", json={"username": "ops01", "password": "ops01"}, timeout=10); response.raise_for_status(); print(response.json()["access_token"])')"
           UDPT_BEARER_TOKEN="$token" python scripts/benchmark_locations.py \
-            --requests 60 --concurrency 2 --max-p95-ms 1000
+            --requests 1000 --concurrency 10 --max-p95-ms 1000
           unset token
       - name: Rehearse PostgreSQL backup and restore on the isolated CI stack
         env:
@@ -189,7 +215,7 @@ jobs:
           test "$before" = "$after"
           restore_seconds="$(( $(date +%s) - restore_started ))"
           echo "Restored operation dataset version rows; observed restore command duration: ${restore_seconds}s"
-          docker compose up -d
+          RATE_LIMIT_PER_MINUTE=2000 CLAMAV_HOST=clamav docker compose --profile antivirus up -d
           for attempt in $(seq 1 60); do
             if curl --fail --silent http://127.0.0.1:8080/health >/dev/null; then
               exit 0
@@ -202,7 +228,7 @@ jobs:
       - name: Stop Compose stack
         if: always()
         run: |
-          docker compose down -v
+          docker compose --profile antivirus down -v
           rm -f .env
 
   frontend-build:

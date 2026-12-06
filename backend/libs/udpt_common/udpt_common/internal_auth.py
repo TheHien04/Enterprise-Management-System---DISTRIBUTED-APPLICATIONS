@@ -162,6 +162,7 @@ def verify_user_assertion(
     *,
     method: str,
     path: str,
+    target_service: str | None = None,
     body: bytes = b"",
 ) -> bool:
     if not timestamp or not _is_fresh(timestamp):
@@ -173,7 +174,8 @@ def verify_user_assertion(
     try:
         identity = f"{user_id}\n{roles}"
         expected = _signature(
-            _request_message("user", timestamp, nonce, identity, method, path, body)
+            _request_message("user", timestamp, nonce, identity, method, path, body),
+            service_name=target_service,
         )
     except (RuntimeError, ValueError):
         return False

@@ -151,12 +151,14 @@ def install_service_auth(app: FastAPI, service_name: str) -> None:
             user_signature,
             method=request.method,
             path=request.url.path + (f"?{request.url.query}" if request.url.query else ""),
+            target_service=service_name,
             body=body,
         ):
             accepted = await _consume_assertion_nonce(
                 nonce_store, service_name, "user", user_signature
             )
             if accepted:
+                request.state.udpt_authenticated_user = (user_id, roles)
                 return await call_next(request)
             return reject_assertion(unavailable=accepted is None)
 

@@ -298,16 +298,15 @@ The current local verification snapshot was recorded on **6 December 2026**:
 
 | Check | Result |
 |---|---|
-| Backend unit tests | 186 passed |
-| Backend integration scenarios | 18 skipped because Docker Desktop would not launch (invalid app signature) and the gateway is not running; they require a live isolated stack |
-| Frontend tests | 53 passed across 20 test files |
-| Frontend typecheck and production build | Passed (`npm run build`) |
-| Python quality | Ruff check passed; all 298 Python files pass the format check; `compileall` passed |
-| Runtime configuration | Docker Compose config, base and course-demo Kustomize renders, and PostgreSQL/backup shell syntax passed |
-| Browser visual review | Not run: browser access host is unavailable; the local BrowserAct daemon was also blocked from binding its loopback port, and no browser profile is configured |
-| Dependency and security scans | `npm audit` found 0 vulnerabilities; `pip-audit --local` found no known vulnerabilities among third-party packages (the two local project packages are not published on PyPI); Bandit found 0 medium/high findings |
-| Local Python environment consistency | Reinstalled `udpt-common` metadata from the checked-in `pyproject.toml`; `pip check` now passes |
-| Diff hygiene | `git diff --check` passed |
+| Backend unit and integration tests | 213 passed (194 unit, 19 integration) against a clean, isolated Compose stack |
+| Service authentication | Workflow Service now applies the shared auth middleware; request assertions are checked against the receiving service key |
+| Shipment-document security path | Real ClamAV EICAR detection passed; clean PDF upload/download through MinIO passed; private response headers passed; reconciliation found the bucket and zero old orphan objects |
+| Frontend tests and production build | 54 tests across 20 files; TypeScript checks and `npm run build` passed |
+| Local read-only API load smoke | 1,000 requests, concurrency 10; 1,000 successes; 487.67 requests/s, p95 35.4 ms |
+| Local PostgreSQL restore rehearsal | All eight service databases restored from checksum-verified archives; a dataset marker and gateway health were verified afterward |
+| Docker Desktop | Official Apple Silicon 4.101.0 install passed strict signature and Gatekeeper checks; Docker Engine 29.10.1 available |
+| Python/runtime quality | Ruff check/format across 298 files, `compileall`, Docker Compose validation, backup/restore shell syntax, and `git diff --check` passed |
+| Browser role flows and dependency scans | Five browser flows and npm/Python/Bandit scans passed at the preceding review checkpoint; see [Production Readiness](docs/PRODUCTION_READINESS.md) for scope and limitations |
 
 Re-run the focused suites with:
 
@@ -329,6 +328,8 @@ env -u DEBUG pytest backend/tests/unit -q
 The checked-in [Python 3.11 constraints](backend/constraints-py311.txt) pin the combined test and service dependency resolution; Docker images and CI installs use the same file. Refresh the pins deliberately with `make lock-python` (requires `uv` and package-index access), review the resulting diff, and run the CI checks. The hashes in that file document approved package artifacts; installs use it as a constraints file and do not enable pip's `--require-hashes` mode.
 
 The live-stack integration suite requires Docker and a clean isolated test stack. See the [integration test fixtures](backend/tests/fixtures/README.md) and [CI workflow](.github/workflows/ci.yml) for the project’s checks.
+
+These are local demo checks, not production certification. Independent penetration testing, production-scale load, HA failover/recovery on the target infrastructure, and live FedEx/VNPT/IoT credentials remain required before real customer data is used. The Compose topology is single-instance.
 
 ## Demo data
 

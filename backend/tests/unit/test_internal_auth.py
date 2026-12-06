@@ -1,6 +1,6 @@
 import httpx
 import pytest
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, File, UploadFile
 from udpt_common.deps import get_request_user
 from udpt_common.internal_auth import (
     sign_user_assertion,
@@ -51,6 +51,42 @@ def test_user_assertion_rejects_tampering_and_stale_timestamps(monkeypatch):
     )
     assert not verify_user_assertion(
         "sale01", "SALES_STAFF", "1", signature, method="GET", path="/api/v1/contracts"
+    )
+
+
+def test_user_assertion_is_bound_to_the_target_service(monkeypatch):
+    monkeypatch.setenv("DEMO_MODE", "false")
+    monkeypatch.setenv(
+        "GATEWAY_ASSERTION_KEY_WORKFLOW_SERVICE", "workflow-specific-assertion-secret-32chars"
+    )
+    monkeypatch.setenv(
+        "GATEWAY_ASSERTION_KEY_BILLING_SERVICE", "billing-specific-assertion-secret-32chars"
+    )
+    timestamp, signature = sign_user_assertion(
+        "sale01",
+        "SALES_STAFF",
+        method="GET",
+        path="/api/v1/workflows/inbox?role=SALES_STAFF",
+        target_service="workflow-service",
+    )
+
+    assert verify_user_assertion(
+        "sale01",
+        "SALES_STAFF",
+        timestamp,
+        signature,
+        method="GET",
+        path="/api/v1/workflows/inbox?role=SALES_STAFF",
+        target_service="workflow-service",
+    )
+    assert not verify_user_assertion(
+        "sale01",
+        "SALES_STAFF",
+        timestamp,
+        signature,
+        method="GET",
+        path="/api/v1/workflows/inbox?role=SALES_STAFF",
+        target_service="billing-service",
     )
 
 
@@ -469,6 +505,68 @@ async def test_assertions_bind_json_body_without_consuming_it(monkeypatch):
         )
     assert response.status_code == 200
     assert response.json() == {"payload": {"code": "CTR-001"}, "user_id": "sale01"}
+
+
+@pytest.mark.asyncio
+async def test_multipart_user_assertion_preserves_upload_stream(monkeypatch):
+    monkeypatch.setenv("GATEWAY_ASSERTION_KEY", "unit-test-gateway-assertion-secret")
+    monkeypatch.setenv("DEMO_MODE", "true")
+    monkeypatch.setattr(
+        "udpt_common.service_auth.redis_async.from_url",
+        lambda *_args, **_kwargs: InMemoryNonceStore(),
+    )
+    app = FastAPI()
+    install_service_auth(app, "operation-service")
+
+    @app.post("/api/v1/operations/shipments/{shipment_id}/documents")
+    async def upload_document(
+        shipment_id: str,
+        file: UploadFile = File(...),
+        user=Depends(get_request_user),
+    ):
+        return {
+            "shipment_id": shipment_id,
+            "filename": file.filename,
+            "content": (await file.read()).decode(),
+            "user_id": user.user_id,
+        }
+
+    unsigned = httpx.Request(
+        "POST",
+        "http://test/api/v1/operations/shipments/shp-001/documents",
+        data={"document_type": "BILL_OF_LADING"},
+        files={"file": ("bill.pdf", b"%PDF-1.4 sample", "application/pdf")},
+    )
+    body = unsigned.read()
+    timestamp, signature = sign_user_assertion(
+        "ops01",
+        "OPERATIONS",
+        method="POST",
+        path="/api/v1/operations/shipments/shp-001/documents",
+        target_service="operation-service",
+        body=body,
+    )
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/api/v1/operations/shipments/shp-001/documents",
+            content=body,
+            headers={
+                "Content-Type": unsigned.headers["content-type"],
+                "X-User-Id": "ops01",
+                "X-User-Roles": "OPERATIONS",
+                "X-UDPT-User-Timestamp": timestamp,
+                "X-UDPT-User-Signature": signature,
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "shipment_id": "shp-001",
+        "filename": "bill.pdf",
+        "content": "%PDF-1.4 sample",
+        "user_id": "ops01",
+    }
 
 
 @pytest.mark.asyncio

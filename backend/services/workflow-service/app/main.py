@@ -13,6 +13,7 @@ from udpt_common.kafka_events import (
     oldest_pending_outbox_age_seconds,
 )
 from udpt_common.outbox import start_outbox_relay
+from udpt_common.service_auth import install_service_auth
 
 from app.api.router import api_router
 from app.core.config import settings
@@ -79,6 +80,7 @@ async def app_error_handler(_: Request, exc: AppError):
 
 
 app.include_router(api_router, prefix="/api/v1")
+install_service_auth(app, settings.service_name)
 
 
 @app.get("/health", tags=["Health"])

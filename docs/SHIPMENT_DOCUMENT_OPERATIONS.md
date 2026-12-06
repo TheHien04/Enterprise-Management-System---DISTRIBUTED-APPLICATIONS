@@ -4,13 +4,13 @@ Shipment documents are private PDF objects. Operations uploads are limited to 10
 
 ## Start the optional ClamAV service
 
-The Compose antivirus profile uses the pinned `clamav/clamav:1.4.3` image, keeps its signature database in the `clamav_data` volume, and does not publish the ClamAV port to the host. Start it with the application stack using:
+The Compose antivirus profile uses the official multi-architecture `clamav/clamav:1.4.7-debian13-slim` image pinned to its manifest digest, supports ARM64 and AMD64, keeps its signature database in the `clamav_data` volume, and does not publish the ClamAV port to the host. Start it with the application stack using:
 
 ```sh
 CLAMAV_HOST=clamav docker compose --profile antivirus up -d --build
 ```
 
-The scanner uses ClamAV's INSTREAM protocol over the private Compose network on TCP 3310. ClamAV TCP traffic is unencrypted, so keep the scanner on a trusted network and do not publish that port. ClamAV's official image documentation describes the TCP listener and warns about exposing it beyond a trusted network: [official Docker guidance](https://github.com/Cisco-Talos/clamav-documentation/blob/main/src/manual/Installing/Docker.md).
+The scanner uses ClamAV's INSTREAM protocol over the private Compose network on TCP 3310. ClamAV TCP traffic is unencrypted, so keep the scanner on a trusted network and do not publish that port. ClamAV publishes multi-architecture Debian images for ARM64 and AMD64; its official image documentation describes the TCP listener and warns about exposing it beyond a trusted network: [image tags](https://hub.docker.com/r/clamav/clamav/tags), [official Docker guidance](https://github.com/Cisco-Talos/clamav-documentation/blob/main/src/manual/Installing/Docker.md).
 
 If the scanner profile is not enabled, document uploads intentionally fail closed. For another deployment, set `CLAMAV_HOST`, `CLAMAV_PORT`, and `CLAMAV_TIMEOUT_SECONDS` to a private, monitored ClamAV endpoint. An antivirus service is a malware screening control, not a guarantee that a document is safe; keep authorization, file-size limits, private object access, and endpoint protection in place.
 
